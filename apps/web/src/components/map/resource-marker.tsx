@@ -79,6 +79,7 @@ export function ResourceMarker({ resource, onClick, focused, adminEdit = false, 
         <button
           type="button"
           ref={triggerRef}
+          data-marker-kind="resource"
           className={`block cursor-pointer rounded-full transition-transform hover:scale-110 ${MARKER_BUTTON_FOCUS}`}
           style={{ color }}
           aria-label={isApproximate ? `${resource.name} (approximate location)` : resource.name}
@@ -107,6 +108,9 @@ export function ResourceMarker({ resource, onClick, focused, adminEdit = false, 
           closeOnClick={false}
           offset={40}
           maxWidth="320px"
+          // Phones show this resource in the map panel's bottom sheet instead (one details view per tap).
+          // Important: mapbox-gl.css sets the popup's display unlayered, which outranks a layered utility.
+          className="max-md:hidden!"
         >
           <MarkerPopupDialog titleId={titleId} onClose={closePopup}>
           <Card className="border-0 shadow-none">

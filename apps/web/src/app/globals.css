@@ -13,6 +13,19 @@
   }
 }
 
+/* Map popup close controls get a 44x44 touch area at every width (WCAG 2.5.5). The popup dialog's
+   own Close button keeps its 24px look; a transparent hit area extends 10px on each side. Mapbox's
+   built-in close button (SNAP popup) is sized directly. */
+.mapboxgl-popup [role='dialog'] > button[aria-label]:first-child::after {
+  content: '';
+  position: absolute;
+  inset: -10px;
+}
+.mapboxgl-popup .mapboxgl-popup-close-button {
+  min-width: 44px;
+  min-height: 44px;
+}
+
 /* FEED Platform Design System */
 
 :root {

@@ -3,7 +3,7 @@
   "specDir": "specs/001-feed-platform",
   "projectRoot": "/Users/jelalconnor/CODING/CURSOR/FEED.",
   "created": "2026-01-19T00:00:00.000Z",
-  "lastUpdated": "2026-11-15T00:00:00.000Z",
+  "lastUpdated": "2026-12-18T00:00:00.000Z",
   "currentPhase": 9,
   "currentTask": null,
   "status": "COMPLETE",
@@ -1025,6 +1025,13 @@
       "followUps": [
         "I1: PDF annotator text boxes \u2014 keyboard placement, move and resize (dedicated PR)"
       ]
+    },
+    "feed-mobile-map-usable": {
+      "status": "BUILT_PR_OPEN",
+      "branch": "fix/feed-mobile-map-usable",
+      "base": "origin/develop ddc9e62",
+      "migration": null,
+      "note": "Interim phone fix for Resource Map: map fills the content width below md, the Map/List toggle switches what is shown, resource details open once in a bottom sheet with a 44px close and return to the same view; every map popup Close has a 44x44 hit area; md and up unchanged except that hit area. Events map.resource.open and map.view_mode.change (width_bucket = coarse screen width). e2e/map-mobile-usable.spec.ts 13/13 chromium + 4/4 webkit@390, mutation-proven."
     }
   }
 }

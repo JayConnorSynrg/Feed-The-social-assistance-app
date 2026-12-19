@@ -13,6 +13,7 @@
 // that is not on the map gets a polite, translated status line.
 
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import {
   Search,
   Filter,
@@ -86,6 +87,32 @@ function accuracyBucket(accuracy: number | null | undefined): 'lt100m' | 'lt1km'
 // ============================================
 // GEOCODE CACHE (localStorage + in-memory, keyed by "city, state")
 // ============================================
+// Below Tailwind's md breakpoint (48rem) the map panel stacks: one of map or list at a time, and
+// resource details open in a bottom sheet over the page instead of a third column.
+const PHONE_QUERY = '(max-width: 767.98px)'
+
+function useIsPhone(): boolean {
+  const [isPhone, setIsPhone] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia(PHONE_QUERY).matches
+  )
+  useEffect(() => {
+    const mq = window.matchMedia(PHONE_QUERY)
+    const update = () => setIsPhone(mq.matches)
+    update()
+    mq.addEventListener('change', update)
+    return () => mq.removeEventListener('change', update)
+  }, [])
+  return isPhone
+}
+
+/** Coarse viewport-width class for map telemetry (a screen size, never map bounds). */
+export function widthBucket(width: number): 'xs' | 'sm' | 'md' | 'lg' {
+  if (width < 360) return 'xs'
+  if (width < 430) return 'sm'
+  if (width < 768) return 'md'
+  return 'lg'
+}
+
 const GEOCODE_CACHE_KEY = 'feed:geocode-cache'
 const GEOCODE_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000 // 7 days
 const GEOCODE_TIMEOUT_MS = 5_000
@@ -276,7 +303,8 @@ export function ResourceDetail({ resource, onClose, onGetDirections, onGetHelp, 
         </div>
         <button
           onClick={onClose}
-          className="p-2.5 hover:bg-muted rounded-lg"
+          aria-label="Close details"
+          className="p-2.5 max-md:p-3.5 hover:bg-muted rounded-lg"
         >
           <X className="w-4 h-4" />
         </button>
@@ -373,6 +401,7 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedResource, setSelectedResource] = useState<MapResource | null>(null)
   const [viewMode, setViewMode] = useState<'map' | 'list'>('map')
+  const isPhone = useIsPhone()
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
   const [showCategoryFilter, setShowCategoryFilter] = useState(false)
   // Distinct SNAP food-access layer visibility (public data, isolated snap_retailers table)
@@ -795,7 +824,10 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
           setFocusedPin(pin)
           // A resource is also selected, as a click on its pin would (the row is a MapResource from
           // the resource layer below).
-          if (pin.layer === 'resource') setSelectedResource(item as MapResource)
+          if (pin.layer === 'resource') {
+            setSelectedResource(item as MapResource)
+            logEvent('map.resource.open', { source: 'deeplink', width_bucket: widthBucket(window.innerWidth) })
+          }
         },
         onSettle: mapFocusSettler({ logEvent, setPanelParams, setFocusMiss }),
       })
@@ -870,8 +902,9 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
     []
   )
 
-  const handleResourceSelect = useCallback((resource: MapResource) => {
+  const handleResourceSelect = useCallback((resource: MapResource, source: 'marker' | 'list') => {
     setSelectedResource(resource)
+    logEvent('map.resource.open', { source, width_bucket: widthBucket(window.innerWidth) })
     // Pan to selected resource — skip for ungeocoded search results (NaN coords)
     if (!Number.isNaN(resource.latitude) && !Number.isNaN(resource.longitude)) {
       setViewState({
@@ -907,14 +940,53 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
     [onNavigateToChat]
   )
 
+  const changeViewMode = useCallback(
+    (to: 'map' | 'list') => {
+      if (to === viewMode) return
+      setViewMode(to)
+      logEvent('map.view_mode.change', { to, width_bucket: widthBucket(window.innerWidth) })
+    },
+    [viewMode]
+  )
+
   const handleMessage = useCallback(() => {
     setActivePanel('messages')
   }, [setActivePanel])
 
+  const detailContent = !selectedResource ? null : selectedResource.is_volunteer_resource ? (
+    <VolunteerResourceDetail
+      resource={selectedResource}
+      onClose={() => setSelectedResource(null)}
+      onNavigateToMessages={handleMessage}
+    />
+  ) : (
+    <ResourceDetail
+      resource={selectedResource}
+      locale={locale}
+      onClose={() => setSelectedResource(null)}
+      onGetDirections={handleGetDirections}
+      onGetHelp={handleGetHelp}
+      onSaveResource={(r) =>
+        saveResource({
+          resource_name: r.name,
+          resource_category: r.category || null,
+          resource_address:
+            [r.address_line1, r.city, r.state].filter(Boolean).join(', ') || null,
+          resource_phone: r.phone || null,
+          resource_website: r.website || null,
+        })
+      }
+      isSaved={isResourceSavedByName(selectedResource.name)}
+    />
+  )
+
   return (
-    <div className="h-full flex gap-4">
-      {/* Left Panel: Resource List */}
-      <div className="w-64 flex-shrink-0 flex flex-col overflow-hidden">
+    <div
+      data-view-mode={viewMode}
+      className={`h-full flex flex-col md:flex-row gap-4 ${viewMode === 'list' ? 'max-md:[&_#map-view-panel]:hidden' : ''}`}
+    >
+      {/* Left Panel: Resource List (on phones: the search header always, the list only in List view) */}
+      <div className={`w-full md:w-64 flex-shrink-0 flex flex-col overflow-hidden ${viewMode === 'list' ? 'max-md:flex-1 max-md:min-h-0' : ''}`}>
         {/* Search Header */}
         <div className="mb-4">
           <div className="flex items-center justify-between mb-2">
@@ -933,11 +1005,11 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
                 variant="ghost"
                 size="icon"
                 className={`h-8 w-8 ${viewMode === 'map' ? 'bg-[#4a5d23] text-white hover:bg-[#3a4a1a]' : 'bg-stone-200 text-stone-700 hover:bg-stone-300'}`}
-                onClick={() => setViewMode('map')}
+                onClick={() => changeViewMode('map')}
                 onKeyDown={(e) => {
                   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
                     e.preventDefault()
-                    setViewMode(viewMode === 'map' ? 'list' : 'map')
+                    changeViewMode(viewMode === 'map' ? 'list' : 'map')
                   }
                 }}
               >
@@ -953,11 +1025,11 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
                 variant="ghost"
                 size="icon"
                 className={`h-8 w-8 ${viewMode === 'list' ? 'bg-[#4a5d23] text-white hover:bg-[#3a4a1a]' : 'bg-stone-200 text-stone-700 hover:bg-stone-300'}`}
-                onClick={() => setViewMode('list')}
+                onClick={() => changeViewMode('list')}
                 onKeyDown={(e) => {
                   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
                     e.preventDefault()
-                    setViewMode(viewMode === 'map' ? 'list' : 'map')
+                    changeViewMode(viewMode === 'map' ? 'list' : 'map')
                   }
                 }}
               >
@@ -1014,14 +1086,14 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
         </div>
 
         {/* Resource List */}
-        <div className="flex-1 relative overflow-hidden">
+        <div data-testid="map-resource-list" className={`flex-1 relative overflow-hidden ${viewMode === 'map' ? 'max-md:hidden' : ''}`}>
           <div className="h-full overflow-y-auto space-y-1 pb-8">
             {sortedResources.map((resource) => (
               <ResourceListItem
                 key={resource.id}
                 resource={resource}
                 isSelected={selectedResource?.id === resource.id}
-                onClick={() => handleResourceSelect(resource)}
+                onClick={() => handleResourceSelect(resource, 'list')}
               />
             ))}
             {(isSearchActive ? searchLoading : resourcesLoading) && (
@@ -1106,13 +1178,13 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
               <VolunteerMarker
                 key={cluster.id}
                 resource={cluster.resource}
-                onClick={() => handleResourceSelect(cluster.resource as MapResource)}
+                onClick={() => handleResourceSelect(cluster.resource as MapResource, 'marker')}
               />
             ) : (
               <ResourceMarker
                 key={cluster.id}
                 resource={cluster.resource!}
-                onClick={() => handleResourceSelect(cluster.resource as MapResource)}
+                onClick={() => handleResourceSelect(cluster.resource as MapResource, 'marker')}
                 focused={isFocusedPin(focusedPin, 'resource', cluster.resource!.id)}
                 adminEdit
                 locale={locale}
@@ -1219,37 +1291,26 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
         <VolunteerResourceFAB externalOpen={volunteerFabOpen} onExternalOpenChange={setVolunteerFabOpen} />
       </div>
 
-      {/* Right Panel: Resource Details (conditional) */}
-      {selectedResource && (
+      {/* Right Panel: Resource Details (conditional). On phones the same details open in a bottom
+          sheet portalled to <body>: the shell card's backdrop-filter would otherwise contain and clip a
+          fixed element. Closing it leaves the map or list exactly as it was. */}
+      {selectedResource && !isPhone && (
         <div className="w-64 flex-shrink-0 bg-card/50 rounded-xl p-4 overflow-y-auto">
-          {selectedResource.is_volunteer_resource ? (
-            <VolunteerResourceDetail
-              resource={selectedResource}
-              onClose={() => setSelectedResource(null)}
-              onNavigateToMessages={handleMessage}
-            />
-          ) : (
-            <ResourceDetail
-              resource={selectedResource}
-              locale={locale}
-              onClose={() => setSelectedResource(null)}
-              onGetDirections={handleGetDirections}
-              onGetHelp={handleGetHelp}
-              onSaveResource={(r) =>
-                saveResource({
-                  resource_name: r.name,
-                  resource_category: r.category || null,
-                  resource_address:
-                    [r.address_line1, r.city, r.state].filter(Boolean).join(', ') || null,
-                  resource_phone: r.phone || null,
-                  resource_website: r.website || null,
-                })
-              }
-              isSaved={isResourceSavedByName(selectedResource.name)}
-            />
-          )}
+          {detailContent}
         </div>
       )}
+      {selectedResource && isPhone &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-label={selectedResource.name}
+            data-testid="map-resource-sheet"
+            className="fixed inset-x-0 bottom-0 z-[60] max-h-[75dvh] overflow-y-auto rounded-t-2xl border-t border-stone-200 bg-[#faf9f6] p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl"
+          >
+            {detailContent}
+          </div>,
+          document.body
+        )}
     </div>
   )
 }
