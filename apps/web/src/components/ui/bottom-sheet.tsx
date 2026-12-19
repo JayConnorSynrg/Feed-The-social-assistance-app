@@ -80,7 +80,10 @@ export function BottomSheet({ snap, onSnapChange, label, handleLabel, header, ch
   }
 
   // Pull-down hand-off: a non-passive touchmove so the sheet can claim a gesture the browser would
-  // otherwise keep as a pan-y scroll (the spike's Chromium gap).
+  // otherwise keep as a pan-y scroll (the spike's Chromium gap). Bound once: a re-render during the
+  // gesture (list rows arriving) must not reset it, so the latest begin/move/end come from a ref.
+  const handlers = useRef({ begin, move, end })
+  useLayoutEffect(() => { handlers.current = { begin, move, end } })
   useEffect(() => {
     const el = scrollRef.current
     if (!el) return
@@ -90,10 +93,10 @@ export function BottomSheet({ snap, onSnapChange, label, handleLabel, header, ch
     const onMove = (e: TouchEvent) => {
       if (startY == null) return
       const cy = e.touches[0].clientY
-      if (!handed && shouldHandOff(el.scrollTop, cy - startY)) { handed = true; begin(cy) }
-      if (handed) { e.preventDefault(); move(cy) }
+      if (!handed && shouldHandOff(el.scrollTop, cy - startY)) { handed = true; handlers.current.begin(cy) }
+      if (handed) { e.preventDefault(); handlers.current.move(cy) }
     }
-    const onEnd = () => { if (handed) end(); startY = null; handed = false }
+    const onEnd = () => { if (handed) handlers.current.end(); startY = null; handed = false }
     el.addEventListener('touchstart', onStart, { passive: true })
     el.addEventListener('touchmove', onMove, { passive: false })
     el.addEventListener('touchend', onEnd)
@@ -104,7 +107,7 @@ export function BottomSheet({ snap, onSnapChange, label, handleLabel, header, ch
       el.removeEventListener('touchend', onEnd)
       el.removeEventListener('touchcancel', onEnd)
     }
-  })
+  }, [])
 
   return (
     <motion.section

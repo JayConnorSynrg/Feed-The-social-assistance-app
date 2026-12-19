@@ -405,7 +405,9 @@ for (const vp of VIEWPORTS) {
       // Hazard report menu opens from the map (all roles).
       await page.getByRole('button', { name: 'Report a hazard or add a resource' }).tap()
       await expect(page.getByRole('button', { name: 'Close safety menu' })).toBeVisible()
-      await page.getByRole('button', { name: 'Close safety menu' }).tap()
+      // Close with the panel's own Close button: on a 320 phone the open panel covers the round toggle.
+      await page.getByRole('heading', { name: 'Safety & Resources' }).locator('..').getByRole('button', { name: 'Close', exact: true }).tap()
+      await expect(page.getByRole('button', { name: 'Report a hazard or add a resource' })).toBeVisible()
       // Zoom and near-me controls stay on the map.
       await expect(page.locator('.mapboxgl-ctrl-zoom-in')).toBeVisible()
       await expect(page.locator('.mapboxgl-ctrl-geolocate')).toBeVisible()
@@ -455,19 +457,29 @@ for (const vp of VIEWPORTS) {
         await handle.tap()
         await expect(sheet).toHaveAttribute('data-snap', 'full')
         await expect(sheet.locator('[data-control="list-row"]').first()).toBeVisible({ timeout: 30_000 })
-        await page.waitForTimeout(500)
+        // Wait for observable rest, not a sleep: the sheet's spring has reached the top of the slot
+        // (two equal reads a frame apart) and the list is at its top, so the pull hands off.
+        const slot = (await page.locator('#map-view-panel').boundingBox())!
+        const scroll = page.getByTestId('map-sheet-scroll')
+        await expect.poll(async () => {
+          const a = (await sheet.boundingBox())!.y
+          await page.evaluate(() => new Promise(requestAnimationFrame))
+          const b = (await sheet.boundingBox())!.y
+          return Math.abs(a - b) < 0.5 && Math.abs(b - slot.y) <= 1
+        }, { timeout: 5_000 }).toBe(true)
+        await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBe(0)
         const box = (await sheet.boundingBox())!
+        const sbox = (await scroll.boundingBox())!
         const x = Math.round(box.x + box.width / 2)
-        const y0 = Math.round(box.y + 140)
+        const y0 = Math.round(sbox.y + 24)
         const cdp = await page.context().newCDPSession(page)
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: y0 }] })
         // A slow pull of about 40% of the sheet: settles on the nearest state, half.
         const step = Math.round((box.height * 0.4) / 10)
         for (let i = 1; i <= 10; i++) {
           await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y0 + i * step }] })
-          await page.waitForTimeout(16)
+          await page.evaluate(() => new Promise(requestAnimationFrame))
         }
-        await page.waitForTimeout(200)
         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
         await expect(sheet).toHaveAttribute('data-snap', 'half')
       })
