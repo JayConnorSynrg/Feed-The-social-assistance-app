@@ -21,10 +21,10 @@ import {
   Globe,
   Clock,
   Navigation,
-  Star,
   CheckCircle,
-  X,
   List,
+  ArrowLeft,
+  LocateFixed,
   Map as MapIcon,
   Loader2,
   MessageCircle,
@@ -58,7 +58,11 @@ import { useProfileLocale } from '@/hooks/use-profile-locale'
 import { dir, type Locale } from '@/lib/i18n'
 import { ClientAdminEditLink } from '@/components/admin/client-admin-edit-link'
 import { mapMemberT } from '@/lib/i18n-map-member'
-import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { BottomSheet } from '@/components/ui/bottom-sheet'
+import type { SheetSnap } from '@/lib/sheet-state'
+import { parseHours, openStatus, mondayIndex, formatMinute, weekdayName, type DayHours } from '@/lib/resource-hours'
+import { resourceCategoryLabel } from '@/lib/i18n-resource-categories'
+import { useNearestResources } from '@/hooks/use-nearest-resources'
 import {
   MAP_FOCUS_ZOOM,
   MapFocusSession,
@@ -70,7 +74,7 @@ import {
   type MapFocusPin,
 } from '@/lib/map-focus'
 import { readShareLocationPref } from '@/lib/privacy-prefs'
-import { getCategoryLabel, getCategoryTailwind } from '@/lib/resource-categories'
+import { getCategoryTailwind } from '@/lib/resource-categories'
 import { buildSafeErrorContext } from '@/lib/ai/error-explainer'
 import { isApproximateGeocode, buildTierHistogram } from '@/lib/geocode-accuracy'
 
@@ -87,8 +91,9 @@ function accuracyBucket(accuracy: number | null | undefined): 'lt100m' | 'lt1km'
 // ============================================
 // GEOCODE CACHE (localStorage + in-memory, keyed by "city, state")
 // ============================================
-// Below Tailwind's md breakpoint (48rem) the map panel stacks: one of map or list at a time, and
-// resource details open in a bottom sheet over the page instead of a third column.
+// Below Tailwind's md breakpoint (48rem) the Map view is the full-panel map with a three-state bottom
+// sheet (list, details); at md and up (landscape phones, tablets, desktop) the sheet is a start-side
+// panel. The List view is the nearest-first list on its own at every width.
 const PHONE_QUERY = '(max-width: 767.98px)'
 
 function useIsPhone(): boolean {
@@ -157,9 +162,6 @@ interface MapResource extends Resource {
   zip_code?: string
   is_verified?: boolean
   distance?: string
-  hours?: string
-  rating?: number
-  status?: 'open' | 'closed' | 'unknown'
 }
 
 // Format a kilometer distance into a human-readable imperial string.
@@ -204,68 +206,83 @@ interface ResourceListItemProps {
   resource: MapResource
   isSelected: boolean
   onClick: () => void
+  locale: Locale
 }
 
-function ResourceListItem({ resource, isSelected, onClick }: ResourceListItemProps) {
+function ResourceListItem({ resource, isSelected, onClick, locale }: ResourceListItemProps) {
   const categoryColor = getCategoryTailwind(resource.category)
-  const categoryLabel = getCategoryLabel(resource.category)
+  const categoryLabel = resourceCategoryLabel(resource.category, locale)
+  const status = openStatus(parseHours(resource.hours_of_operation), new Date())
+  const addr = [resource.address_line1, resource.city].filter(Boolean).join(', ')
 
   return (
     <button
+      type="button"
       onClick={onClick}
       data-resource-id={resource.id}
-      className={`w-full text-left p-3 rounded-xl border transition-all ${
-        isSelected
-          ? 'border-primary bg-primary/5'
-          : 'border-transparent hover:border-border hover:bg-muted/50'
+      data-control="list-row"
+      className={`w-full min-h-11 text-start p-3 rounded-xl border transition-all ${
+        isSelected ? 'border-primary bg-primary/5' : 'border-transparent hover:border-border hover:bg-muted/50'
       }`}
     >
-      <div className="flex items-start justify-between mb-2">
-        <div className="flex-1">
-          <div className="flex items-center gap-2 mb-1">
-            <h3 className="font-medium text-sm line-clamp-1 text-stone-900">{resource.name}</h3>
-            {resource.is_verified && (
-              <CheckCircle className="w-3.5 h-3.5 text-primary flex-shrink-0" />
-            )}
-          </div>
-          <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-medium ${categoryColor}`}>
-            {categoryLabel}
-          </span>
-        </div>
-        <span
-          className={`text-[10px] px-1.5 py-0.5 rounded ${
-            resource.status === 'open'
-              ? 'bg-green-100 text-green-700'
-              : 'bg-red-100 text-red-700'
-          }`}
-        >
-          {resource.status === 'open' ? 'Open' : 'Closed'}
-        </span>
+      <div className="flex items-start justify-between gap-2 mb-1">
+        <h3 className="font-medium text-sm line-clamp-2 text-stone-900 min-w-0">
+          {resource.name}
+          {resource.is_verified && <CheckCircle className="inline w-3.5 h-3.5 ms-1 text-primary" />}
+        </h3>
+        {resource.distance && <span className="shrink-0 text-xs font-medium text-stone-700">{resource.distance}</span>}
       </div>
-
-      <div className="flex items-center gap-3 text-xs text-stone-600">
-        {(() => {
-          const addr = [resource.address_line1, resource.city, resource.state].filter(Boolean).join(', ')
-          if (!addr && !resource.distance) return null
-          return (
-            <span className="flex items-center gap-1 min-w-0">
-              <MapPin className="w-3 h-3 flex-shrink-0" />
-              <span className="truncate">
-                {addr}
-                {addr && resource.distance ? ' · ' : ''}
-                {resource.distance ?? ''}
-              </span>
-            </span>
-          )
-        })()}
-        {resource.rating && (
-          <span className="flex items-center gap-1">
-            <Star className="w-3 h-3 fill-yellow-400 text-yellow-400" />
-            {resource.rating}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-stone-600">
+        <span className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-medium ${categoryColor}`}>{categoryLabel}</span>
+        {status && (
+          <span data-testid="row-status" className={status === 'open' ? 'text-green-800 font-medium' : 'text-stone-700'}>
+            {mapMemberT(locale, status === 'open' ? 'openNow' : 'closedNow')}
           </span>
         )}
+        {addr && <span className="truncate min-w-0 max-w-full">{addr}</span>}
       </div>
     </button>
+  )
+}
+
+// ============================================
+// HOURS TABLE (seven days, today marked; omitted when the row has no readable schedule)
+// ============================================
+export function HoursTable({ hours, locale, now = new Date() }: { hours: unknown; locale: Locale; now?: Date }) {
+  const week = parseHours(hours)
+  if (!week) return null
+  const today = mondayIndex(now)
+  const status = openStatus(week, now)
+  const cell = (d: DayHours) =>
+    d === null ? '—'
+      : d === 'closed' ? mapMemberT(locale, 'closedDay')
+      : d === 'all_day' ? mapMemberT(locale, 'allDay')
+      : d.map(([o, c]) => `${formatMinute(o, locale)} – ${formatMinute(c, locale)}`).join(', ')
+  return (
+    <section data-testid="resource-hours" className="p-3 bg-muted/50 rounded-lg">
+      <h3 className="flex items-center gap-2 text-sm font-medium text-stone-900 mb-2">
+        <Clock className="w-4 h-4 text-stone-600" aria-hidden />
+        {mapMemberT(locale, 'hours')}
+        {status && (
+          <span className={`ms-auto text-xs ${status === 'open' ? 'text-green-800' : 'text-stone-700'}`}>
+            {mapMemberT(locale, status === 'open' ? 'openNow' : 'closedNow')}
+          </span>
+        )}
+      </h3>
+      <table className="w-full text-sm">
+        <tbody>
+          {week.map((d, i) => (
+            <tr key={i} aria-current={i === today ? 'date' : undefined} className={i === today ? 'font-semibold text-stone-900' : 'text-stone-700'}>
+              <th scope="row" className="py-0.5 pe-3 text-start font-[inherit]">
+                {weekdayName(i, locale)}
+                {i === today && <span className="ms-1 text-xs font-normal text-stone-600">({mapMemberT(locale, 'today')})</span>}
+              </th>
+              <td className="py-0.5 text-end">{cell(d)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
   )
 }
 
@@ -279,103 +296,81 @@ interface ResourceDetailProps {
   onGetHelp: (resourceName: string) => void
   onSaveResource?: (resource: MapResource) => void
   isSaved?: boolean
-  /** Language of the admin-only "Edit in admin" link. */
+  /** Language of the details and the admin-only "Edit in admin" link. */
   locale: Locale
 }
 
 export function ResourceDetail({ resource, onClose, onGetDirections, onGetHelp, onSaveResource, isSaved, locale }: ResourceDetailProps) {
   const categoryColor = getCategoryTailwind(resource.category)
-  const categoryLabel = getCategoryLabel(resource.category)
+  const categoryLabel = resourceCategoryLabel(resource.category, locale)
+  const place = [resource.city, resource.state].filter(Boolean).join(', ')
 
   return (
-    <div className="h-full flex flex-col">
-      {/* Header */}
-      <div className="flex items-start justify-between mb-4">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <h2 className="font-semibold">{resource.name}</h2>
-            {resource.is_verified && (
-              <CheckCircle className="w-4 h-4 text-primary" />
-            )}
-          </div>
-          <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-medium ${categoryColor}`}>
-            {categoryLabel}
-          </span>
-        </div>
+    <div className="flex flex-col gap-3" data-testid="resource-detail">
+      <div className="flex items-start gap-2">
         <button
+          type="button"
           onClick={onClose}
-          aria-label="Close details"
-          className="p-2.5 max-md:p-3.5 hover:bg-muted rounded-lg"
+          aria-label={mapMemberT(locale, 'back')}
+          data-control="detail-back"
+          className="shrink-0 inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-muted"
         >
-          <X className="w-4 h-4" />
+          <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
         </button>
+        <div className="min-w-0 pt-2">
+          <h2 className="font-semibold text-stone-900 break-words">
+            {resource.name}
+            {resource.is_verified && <CheckCircle className="inline w-4 h-4 ms-1 text-primary" />}
+          </h2>
+          <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-xs font-medium ${categoryColor}`}>{categoryLabel}</span>
+        </div>
       </div>
 
-      {/* Description */}
-      {resource.description && (
-        <p className="text-sm text-stone-600 mb-4">{resource.description}</p>
+      {resource.description && <p className="text-sm text-stone-700">{resource.description}</p>}
+
+      {(resource.address_line1 || place) && (
+        <div className="flex items-start gap-3 p-3 bg-muted/50 rounded-lg">
+          <MapPin className="w-4 h-4 text-stone-600 mt-0.5 shrink-0" aria-hidden />
+          <div className="min-w-0 text-sm">
+            {resource.address_line1 && <p className="text-stone-800">{resource.address_line1}</p>}
+            <p className="text-stone-600">{place} {resource.zip_code}</p>
+            {resource.distance && <p className="text-stone-600">{resource.distance}</p>}
+          </div>
+        </div>
       )}
 
-      {/* Details */}
-      <div className="space-y-3 flex-1">
-        <div className="flex items-start gap-3 p-3 bg-muted/50 rounded-lg">
-          <MapPin className="w-4 h-4 text-stone-600 mt-0.5" />
-          <div>
-            <p className="text-sm text-stone-800">{resource.address_line1}</p>
-            <p className="text-sm text-stone-600">
-              {resource.city}, {resource.state} {resource.zip_code}
-            </p>
-          </div>
-        </div>
+      <HoursTable hours={resource.hours_of_operation} locale={locale} />
 
-        {resource.phone && (
-          <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
-            <Phone className="w-4 h-4 text-stone-600" />
-            <a href={`tel:${resource.phone}`} className="text-sm text-stone-800 hover:text-primary">
-              {resource.phone}
-            </a>
-          </div>
-        )}
+      {resource.phone && (
+        <a href={`tel:${resource.phone}`} className="flex min-h-11 items-center gap-3 p-3 bg-muted/50 rounded-lg text-sm text-stone-800 hover:text-primary">
+          <Phone className="w-4 h-4 text-stone-600" aria-hidden />
+          <span dir="ltr">{resource.phone}</span>
+        </a>
+      )}
+      {resource.website && (
+        <a href={resource.website} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center gap-3 p-3 bg-muted/50 rounded-lg text-sm text-stone-800 hover:text-primary min-w-0">
+          <Globe className="w-4 h-4 text-stone-600 shrink-0" aria-hidden />
+          <span className="truncate" dir="ltr">{resource.website.replace(/^https?:\/\//, '')}</span>
+        </a>
+      )}
 
-        {resource.website && (
-          <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
-            <Globe className="w-4 h-4 text-stone-600" />
-            <a href={resource.website} className="text-sm text-stone-800 hover:text-primary" target="_blank" rel="noopener noreferrer">
-              {resource.website.replace('https://', '')}
-            </a>
-          </div>
-        )}
-
-        {resource.hours && (
-          <div className="flex items-center gap-3 p-3 bg-muted/50 rounded-lg">
-            <Clock className="w-4 h-4 text-stone-600" />
-            <p className="text-sm text-stone-800">{resource.hours}</p>
-          </div>
-        )}
-      </div>
-
-      {/* Actions */}
-      <div className="pt-4 space-y-2">
-        <Button className="w-full" size="sm" onClick={onGetDirections}>
-          <Navigation className="w-4 h-4 mr-2" />
-          Get Directions
+      <div className="grid gap-2 pt-1">
+        <Button className="w-full min-h-11" onClick={onGetDirections} data-control="detail-directions">
+          <Navigation className="w-4 h-4 me-2" />
+          {mapMemberT(locale, 'directions')}
         </Button>
-        <Button
-          className="w-full bg-[#4a5d23] hover:bg-[#3a4a1a] text-white"
-          size="sm"
-          onClick={() => onGetHelp(resource.name)}
-        >
-          <MessageCircle className="w-4 h-4 mr-2" />
-          Get Help
+        <Button className="w-full min-h-11 bg-[#4a5d23] hover:bg-[#3a4a1a] text-white" onClick={() => onGetHelp(resource.name)} data-control="detail-gethelp">
+          <MessageCircle className="w-4 h-4 me-2" />
+          {mapMemberT(locale, 'getHelp')}
         </Button>
         <Button
           variant="outline"
-          className={`w-full ${isSaved ? 'bg-amber-50 border-amber-200 text-amber-700' : ''}`}
-          size="sm"
+          data-control="detail-save"
+          className={`w-full min-h-11 ${isSaved ? 'bg-amber-50 border-amber-200 text-amber-800' : ''}`}
           onClick={() => onSaveResource?.(resource)}
           disabled={isSaved}
         >
-          {isSaved ? 'Saved' : 'Save Resource'}
+          {mapMemberT(locale, isSaved ? 'saved' : 'save')}
         </Button>
         {/* Admins only (renders nothing for anyone else): this resource in the Manage tab's editor. */}
         <ClientAdminEditLink
@@ -403,8 +398,13 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
   const [selectedResource, setSelectedResource] = useState<MapResource | null>(null)
   const [viewMode, setViewMode] = useState<'map' | 'list'>('map')
   const isPhone = useIsPhone()
-  // What opened the details (list row or marker), so closing the phone sheet hands focus back to it.
+  // What opened the details (list row or marker), so Back hands focus back to it.
   const detailsOpenerRef = useRef<{ source: 'marker' | 'list' | 'deeplink'; id: string } | null>(null)
+  const [sheetSnap, setSheetSnap] = useState<SheetSnap>('peek')
+  // A town/ZIP the viewer typed when location is off or denied (centre of the map and the list).
+  const [chosenPlace, setChosenPlace] = useState<{ lng: number; lat: number } | null>(null)
+  const [placeQuery, setPlaceQuery] = useState('')
+  const [placeStatus, setPlaceStatus] = useState<'idle' | 'busy' | 'not_found'>('idle')
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
   const [showCategoryFilter, setShowCategoryFilter] = useState(false)
   // Distinct SNAP food-access layer visibility (public data, isolated snap_retailers table)
@@ -739,12 +739,7 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
 
   // Map real resources to MapResource interface
   const mapResources: MapResource[] = useMemo(() => {
-    return realResources.map((r) => ({
-      ...r,
-      hours: r.hours_of_operation
-        ? Object.entries(r.hours_of_operation).map(([day, hours]) => `${day}: ${hours}`).join(', ')
-        : undefined,
-    }))
+    return realResources as MapResource[]
   }, [realResources])
 
   // Resource source: exhaustive server search when a query is active, otherwise
@@ -829,6 +824,7 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
           // the resource layer below).
           if (pin.layer === 'resource') {
             setSelectedResource(item as MapResource)
+            setSheetSnap('half')
             detailsOpenerRef.current = { source: 'deeplink', id: (item as MapResource).id }
             logEvent('map.resource.open', { source: 'deeplink', width_bucket: widthBucket(window.innerWidth) })
           }
@@ -910,8 +906,10 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
     setSelectedResource(resource)
     detailsOpenerRef.current = { source, id: resource.id }
     logEvent('map.resource.open', { source, width_bucket: widthBucket(window.innerWidth) })
-    // Pan to selected resource — skip for ungeocoded search results (NaN coords)
-    if (!Number.isNaN(resource.latitude) && !Number.isNaN(resource.longitude)) {
+    setSheetSnap((s) => (s === 'peek' ? 'half' : s))
+    // A list row pans to its pin; a pin tap leaves the map where it is, so Back returns to the same
+    // view. Ungeocoded search results (NaN coords) have no pin.
+    if (source === 'list' && !Number.isNaN(resource.latitude) && !Number.isNaN(resource.longitude)) {
       setViewState({
         longitude: resource.longitude,
         latitude: resource.latitude,
@@ -967,19 +965,95 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
     [viewMode, changeViewMode]
   )
 
-  // Closing the phone sheet returns focus to the row or marker that opened it (WebKit does not
-  // focus a tapped button, so the dialog's own "previously focused element" can be <body>).
-  const focusDetailsOpener = useCallback((e: Event) => {
+  const changeSheet = useCallback((to: SheetSnap, via: 'drag' | 'handle') => {
+    setSheetSnap(to)
+    logEvent('map.sheet.change', { to, via, width_bucket: widthBucket(window.innerWidth) })
+  }, [])
+
+  // ---- Where "nearest" is measured from: a chosen place, else GPS, else the profile location ----
+  const listOrigin = useMemo(
+    () => chosenPlace ?? (userOrigin ? { lng: userOrigin[0], lat: userOrigin[1] } : null),
+    [chosenPlace, userOrigin]
+  )
+  const nearest = useNearestResources(listOrigin, !authLoading)
+
+  // Location outcome, once per answer (coarse enum only).
+  useEffect(() => {
+    if (position) logEvent('map.location.resolve', { outcome: 'granted', width_bucket: widthBucket(window.innerWidth) })
+  }, [position])
+  useEffect(() => {
+    if (geoError) {
+      logEvent('map.location.resolve', {
+        outcome: geoError.code === 1 ? 'denied' : 'unavailable',
+        width_bucket: widthBucket(window.innerWidth),
+      })
+    }
+  }, [geoError])
+
+  const useMyLocation = useCallback(() => {
+    setChosenPlace(null)
+    setHasGeocentered(false)
+    geoRequestStartRef.current = Date.now()
+    getCurrentPosition()
+  }, [getCurrentPosition])
+
+  // Town or ZIP → centre of the map and the list. Same Mapbox forward geocode the profile-city
+  // centring above uses (the /api/geocode route needs a street and a signed-in member).
+  const choosePlace = useCallback(
+    async (e: React.FormEvent) => {
+      e.preventDefault()
+      const q = placeQuery.trim()
+      if (!q) return
+      setPlaceStatus('busy')
+      let found: [number, number] | null = null
+      try {
+        const res = await fetch(
+          `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(q)}.json?access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}&country=us&types=postcode,place,locality&limit=1`,
+          { signal: AbortSignal.timeout(GEOCODE_TIMEOUT_MS) }
+        )
+        const data = await res.json()
+        found = (data.features?.[0]?.center as [number, number] | undefined) ?? null
+      } catch {
+        found = null
+      }
+      logEvent('map.location.resolve', { outcome: found ? 'place_chosen' : 'place_not_found', width_bucket: widthBucket(window.innerWidth) })
+      if (!found) return setPlaceStatus('not_found')
+      setPlaceStatus('idle')
+      setChosenPlace({ lng: found[0], lat: found[1] })
+      setUserHasMovedMap(true)
+      setViewState({ longitude: found[0], latitude: found[1], zoom: 12 })
+      mapViewRef.current?.flyTo({ center: found, zoom: 12, duration: 1000 })
+    },
+    [placeQuery]
+  )
+
+  // The list (sheet, side panel and List view): nearest first from listOrigin. A search, or no
+  // origin yet, falls back to the loaded rows ordered by distance from the map centre.
+  const listRows: MapResource[] = useMemo(() => {
+    const base: MapResource[] =
+      !isSearchActive && listOrigin
+        ? nearest.rows.map((r) => ({ ...r, distance: formatDistance(r.distanceKm) }))
+        : sortedResources
+    return selectedCategory ? base.filter((r) => r.category === selectedCategory) : base
+  }, [isSearchActive, listOrigin, nearest.rows, sortedResources, selectedCategory])
+  const listLoading = isSearchActive ? searchLoading : listOrigin ? nearest.loading : resourcesLoading
+  const listError = isSearchActive ? searchError : listOrigin ? nearest.error : resourcesError
+
+  // Back from details hands focus to the row or pin that opened it.
+  const closeDetails = useCallback(() => {
+    setSelectedResource(null)
     const opener = detailsOpenerRef.current
     if (!opener) return
     const id = CSS.escape(opener.id)
-    const el =
-      opener.source === 'list'
-        ? document.querySelector<HTMLElement>(`#map-list-panel [data-resource-id="${id}"]`)
-        : document.querySelector<HTMLElement>(`#map-view-panel button[data-marker-kind="resource"][data-resource-id="${id}"]`)
-    if (!el) return
-    e.preventDefault()
-    el.focus({ preventScroll: true })
+    requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLElement>(
+          opener.source === 'list'
+            ? `[data-control="list-row"][data-resource-id="${id}"]`
+            : `#map-view-panel button[data-marker-kind="resource"][data-resource-id="${id}"]`
+        )
+        ?.focus({ preventScroll: true })
+    })
   }, [])
 
   const handleMessage = useCallback(() => {
@@ -987,24 +1061,19 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
   }, [setActivePanel])
 
   const detailContent = !selectedResource ? null : selectedResource.is_volunteer_resource ? (
-    <VolunteerResourceDetail
-      resource={selectedResource}
-      onClose={() => setSelectedResource(null)}
-      onNavigateToMessages={handleMessage}
-    />
+    <VolunteerResourceDetail resource={selectedResource} onClose={closeDetails} onNavigateToMessages={handleMessage} />
   ) : (
     <ResourceDetail
       resource={selectedResource}
       locale={locale}
-      onClose={() => setSelectedResource(null)}
+      onClose={closeDetails}
       onGetDirections={handleGetDirections}
       onGetHelp={handleGetHelp}
       onSaveResource={(r) =>
         saveResource({
           resource_name: r.name,
           resource_category: r.category || null,
-          resource_address:
-            [r.address_line1, r.city, r.state].filter(Boolean).join(', ') || null,
+          resource_address: [r.address_line1, r.city, r.state].filter(Boolean).join(', ') || null,
           resource_phone: r.phone || null,
           resource_website: r.website || null,
         })
@@ -1013,344 +1082,331 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
     />
   )
 
-  return (
-    <div
-      data-view-mode={viewMode}
-      className={`h-full flex flex-col md:flex-row gap-4 ${viewMode === 'list' ? 'max-md:[&_#map-view-panel]:hidden' : ''}`}
-    >
-      {/* Left Panel: Resource List (on phones: the search header always, the list only in List view) */}
-      <div className={`w-full md:w-64 flex-shrink-0 flex flex-col overflow-hidden ${viewMode === 'list' ? 'max-md:flex-1 max-md:min-h-0' : ''}`}>
-        {/* Search Header */}
-        <div className="mb-4">
-          <div className="flex items-center justify-between mb-2">
-            <h2 className="font-semibold">Resources</h2>
-            <div
-              role="tablist"
-              aria-label="Map or list view"
-              className="flex gap-1"
-            >
-              <Button
-                role="tab"
-                aria-selected={viewMode === 'map'}
-                aria-controls="map-view-panel"
-                id="map-tab-map"
-                tabIndex={viewMode === 'map' ? 0 : -1}
-                variant="ghost"
-                size="icon"
-                className={`h-8 w-8 max-md:h-11 max-md:w-11 ${viewMode === 'map' ? 'bg-[#4a5d23] text-white hover:bg-[#3a4a1a]' : 'bg-stone-200 text-stone-700 hover:bg-stone-300'}`}
-                onClick={() => changeViewMode('map')}
-                onKeyDown={handleViewTabKeyDown}
-              >
-                <MapIcon className="w-4 h-4" />
-                <span className="sr-only">Map view</span>
-              </Button>
-              <Button
-                role="tab"
-                aria-selected={viewMode === 'list'}
-                aria-controls="map-list-panel"
-                id="map-tab-list"
-                tabIndex={viewMode === 'list' ? 0 : -1}
-                variant="ghost"
-                size="icon"
-                className={`h-8 w-8 max-md:h-11 max-md:w-11 ${viewMode === 'list' ? 'bg-[#4a5d23] text-white hover:bg-[#3a4a1a]' : 'bg-stone-200 text-stone-700 hover:bg-stone-300'}`}
-                onClick={() => changeViewMode('list')}
-                onKeyDown={handleViewTabKeyDown}
-              >
-                <List className="w-4 h-4" />
-                <span className="sr-only">List view</span>
-              </Button>
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-600" />
-              <Input
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search..."
-                className="pl-9"
-              />
-            </div>
-            <Button
-              variant={showCategoryFilter ? 'secondary' : 'outline'}
-              size="icon"
-              aria-label={mapMemberT(locale, 'filterCategories')}
-              onClick={() => setShowCategoryFilter(!showCategoryFilter)}
-            >
-              <Filter className="w-4 h-4" />
-            </Button>
-          </div>
-          {showCategoryFilter && (
-            <div className="flex flex-wrap gap-1.5 mt-2">
-              <button
-                aria-pressed={!selectedCategory}
-                onClick={() => setSelectedCategory(null)}
-                className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
-                  !selectedCategory ? 'bg-[#4a5d23] text-white' : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-                }`}
-              >
-                All
-              </button>
-              {[
-                'food','housing','healthcare','employment','education','legal',
-                'eitc_tax_filing','free_legal','prenatal_natal_care',
-                'waste_disposal','free_camping','free_goods_donation',
-              ].map((key) => (
-                <button
-                  key={key}
-                  aria-pressed={selectedCategory === key}
-                  onClick={() => setSelectedCategory(selectedCategory === key ? null : key)}
-                  className={`px-2.5 py-1 rounded-full text-xs font-medium transition-colors ${
-                    selectedCategory === key ? 'bg-[#4a5d23] text-white' : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
-                  }`}
-                >
-                  {getCategoryLabel(key)}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+  const t = (k: Parameters<typeof mapMemberT>[1]) => mapMemberT(locale, k)
 
-        {/* Resource List */}
-        <div
-          id="map-list-panel"
-          role="tabpanel"
-          aria-labelledby="map-tab-list"
-          data-testid="map-resource-list"
-          className={`flex-1 relative overflow-hidden ${viewMode === 'map' ? 'max-md:hidden' : ''}`}>
-          <div className="h-full overflow-y-auto space-y-1 pb-8">
-            {sortedResources.map((resource) => (
-              <ResourceListItem
-                key={resource.id}
-                resource={resource}
-                isSelected={selectedResource?.id === resource.id}
-                onClick={() => handleResourceSelect(resource, 'list')}
-              />
-            ))}
-            {(isSearchActive ? searchLoading : resourcesLoading) && (
-              <div className="text-center py-8 text-stone-600">
-                <Loader2 className="w-6 h-6 mx-auto mb-2 animate-spin" />
-                <p className="text-xs">{isSearchActive ? 'Searching...' : 'Loading resources...'}</p>
-              </div>
-            )}
-            {!isSearchActive && !resourcesLoading && resourcesError && (
-              <div data-testid="map-resource-error" className="text-center py-8 text-stone-600 px-2">
-                <MapPin className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                <p className="text-sm text-stone-700 mb-1">Couldn&apos;t load resources</p>
-                <p className="text-xs text-stone-500 mb-3">Check your connection and try again.</p>
-                <button
-                  data-testid="map-ask-assistant-btn"
-                  onClick={() => handleAskAssistantAboutMapError(resourcesError)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#4a5d23] text-white text-xs font-medium hover:bg-[#3d4d1c] transition-colors"
-                >
-                  <MessageCircle className="w-3.5 h-3.5" />
-                  Ask the assistant what happened
-                </button>
-              </div>
-            )}
-            {isSearchActive && !searchLoading && searchError && (
-              <div data-testid="map-search-error" className="text-center py-8 text-stone-600 px-2">
-                <MapPin className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                <p className="text-sm text-stone-700 mb-1">Search failed</p>
-                <p className="text-xs text-stone-500">Check your connection and try again.</p>
-              </div>
-            )}
-            {!isSearchActive && !resourcesLoading && !resourcesError && sortedResources.length === 0 && (
-              <div className="text-center py-8 text-stone-600">
-                <MapPin className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                <p className="text-sm">No resources found</p>
-                <p className="text-xs mt-1">Pan the map to search this area</p>
-              </div>
-            )}
-            {isSearchActive && !searchLoading && !searchError && sortedResources.length === 0 && (
-              <div className="text-center py-8 text-stone-600">
-                <Search className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                <p className="text-sm">No results for &ldquo;{trimmedSearchQuery}&rdquo;</p>
-              </div>
-            )}
-          </div>
-          <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-t from-[#faf9f6] to-transparent pointer-events-none" />
-        </div>
-      </div>
-
-      {/* Center: Interactive Map */}
-      <div id="map-view-panel" role="tabpanel" aria-labelledby="map-tab-map" className="relative flex-1 min-w-0 rounded-xl overflow-hidden">
-        <MapView
-          ref={mapViewRef}
-          initialViewState={viewState}
-          onViewStateChange={handleViewStateChange}
-          onBoundsChange={handleBoundsChange}
-          onUserInteraction={() => {
-            setUserHasMovedMap(true)
-            // The member has taken the map: a focus still in flight settles (abandoned), and the
-            // deep-link popup target and miss line are done.
-            focusSession.memberTookMap()
-            setFocusedPin(null)
-            setFocusMiss(false)
-          }}
-          className="h-full"
-        >
-          {clusters.map((cluster) =>
-            cluster.isCluster ? (
-              <ClusterMarker
-                key={cluster.id}
-                longitude={cluster.longitude}
-                latitude={cluster.latitude}
-                pointCount={cluster.pointCount!}
-                onClick={() =>
-                  handleClusterClick(
-                    cluster.clusterId!,
-                    cluster.longitude,
-                    cluster.latitude
-                  )
-                }
-              />
-            ) : cluster.resource?.is_volunteer_resource ? (
-              <VolunteerMarker
-                key={cluster.id}
-                resource={cluster.resource}
-                onClick={() => handleResourceSelect(cluster.resource as MapResource, 'marker')}
-              />
-            ) : (
-              <ResourceMarker
-                key={cluster.id}
-                resource={cluster.resource!}
-                onClick={() => handleResourceSelect(cluster.resource as MapResource, 'marker')}
-                focused={isFocusedPin(focusedPin, 'resource', cluster.resource!.id)}
-                adminEdit
-                locale={locale}
-                detailsInSheet={isPhone}
-                sheetOpen={isPhone && selectedResource?.id === cluster.resource!.id}
-              />
-            )
-          )}
-          {/* SNAP food-access layer — distinct green food-basket markers, isolated
-              from resource markers/clustering. Toggled via showSnapLayer. */}
-          {showSnapLayer &&
-            snapRetailers.map((retailer) => (
-              <SnapRetailerMarker key={`snap-${retailer.id}`} retailer={retailer} />
-            ))}
-          {/* P4a local-business leaf layer — one unclustered leaf per approved business
-              (CINV2), independent of the resource cluster pipeline. */}
-          {viewportBusinesses.map((business) => (
-            <BusinessMarker
-              key={`business-${business.id}`}
-              business={business}
-              focused={isFocusedPin(focusedPin, 'business', business.id)}
-              locale={locale}
-            />
-          ))}
-          {/* Org leaf layer — one unclustered indigo pin per active located non-business org,
-              independent of the resource cluster pipeline and the business layer. */}
-          {viewportOrganizations.map((organization) => (
-            <OrgMarker
-              key={`org-${organization.id}`}
-              organization={organization}
-              focused={isFocusedPin(focusedPin, 'organization', organization.id)}
-              locale={locale}
-            />
-          ))}
-          {/* Safety alert markers — rendered on top of resource markers */}
-          {safetyAlerts.map((alert) => (
-            <SafetyAlertMarker
-              key={alert.id}
-              alert={alert}
-              onVote={voteAlert}
-              currentUserId={currentUserId}
-              onUpdate={updateAlert}
-              onDelete={deleteAlert}
-              focused={isFocusedPin(focusedPin, 'safety_alert', alert.id)}
-            />
-          ))}
-          {/* Staging pin — shown while safety alert wizard is open */}
-          {stagingPin && (
-            <StagingAlertPin
-              lng={stagingPin.lng}
-              lat={stagingPin.lat}
-              type={stagingPin.type}
-              onDrag={handleStagingPinDragEnd}
-              onDragEnd={handleStagingPinDragEnd}
-            />
-          )}
-        </MapView>
-        {/* Deep-link miss: always mounted so the line is announced politely when it appears. */}
-        <p
-          role="status"
-          lang={locale}
-          dir={dir(locale)}
-          data-testid="map-focus-miss"
-          className={
-            focusMiss
-              ? 'absolute bottom-4 left-1/2 z-10 max-w-[90%] -translate-x-1/2 rounded-lg border border-stone-200 bg-white/95 px-3 py-2 text-sm text-stone-800 shadow-md'
-              : 'sr-only'
-          }
-        >
-          {focusMiss ? mapMemberT(locale, 'focusNotOnMap') : ''}
-        </p>
-        {/* SNAP food-access layer toggle — top-left, clear of the top-right map controls */}
-        <button
-          type="button"
-          onClick={() => setShowSnapLayer((v) => !v)}
-          aria-pressed={showSnapLayer}
-          title={showSnapLayer ? 'Hide SNAP food-access retailers' : 'Show SNAP food-access retailers'}
-          className={`absolute top-3 left-3 z-10 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium shadow-md transition-colors ${
-            showSnapLayer
-              ? 'bg-[#15803d] text-white hover:bg-[#116631]'
-              : 'bg-white/95 text-stone-700 hover:bg-white'
-          }`}
-        >
-          <ShoppingBasket className="h-3.5 w-3.5" />
-          SNAP food access
-        </button>
-        {/* Bubble menu — all roles report hazards; providers also add resources */}
-        <HazardBubbleMenu
-          viewCenter={currentMapCenter}
-          onPlaceAlert={placeAlert}
-          onAddResource={() => {
-            // Delegate to the existing VolunteerResourceFAB by mounting it in open state.
-            // Simplest approach: keep VolunteerResourceFAB mounted; it renders null for
-            // non-providers automatically. The bubble menu opens VolunteerResourceFAB's
-            // dialog via a shared open-state ref exposed below.
-            setVolunteerFabOpen(true)
-          }}
-          onWizardOpen={handleWizardOpen}
-          onWizardClose={handleWizardClose}
-          onAddressGeocoded={handleAddressGeocoded}
-          stagingCoords={stagingPin ? { lng: stagingPin.lng, lat: stagingPin.lat } : null}
-          externalOpen={hazardMenuOpen}
-          onExternalOpenChange={setHazardMenuOpen}
+  // "Choose a place" entry: shown while there is no origin, and after a denied/failed GPS request.
+  const placeEntry = (
+    <form onSubmit={choosePlace} data-testid="map-choose-place" className="rounded-xl bg-white p-3 shadow-sm space-y-2">
+      {geoError && <p className="text-sm text-stone-700">{t('locationOff')}</p>}
+      <p className="text-sm font-medium text-stone-900">{t('choosePlace')}</p>
+      <div className="flex gap-2">
+        <label className="sr-only" htmlFor="map-place-input">{t('placeLabel')}</label>
+        <Input
+          id="map-place-input"
+          data-control="denied-zip"
+          value={placeQuery}
+          onChange={(e) => { setPlaceQuery(e.target.value); setPlaceStatus('idle') }}
+          placeholder={t('placeLabel')}
+          autoComplete="postal-code"
+          className="h-11 min-w-0 flex-1 text-stone-900 placeholder:text-stone-500"
         />
-        {/* VolunteerResourceFAB kept for providers — controlled via volunteerFabOpen */}
-        <VolunteerResourceFAB externalOpen={volunteerFabOpen} onExternalOpenChange={setVolunteerFabOpen} />
+        <Button type="submit" data-control="denied-go" className="h-11 min-w-11 bg-[#4a5d23] text-white hover:bg-[#3a4a1a]" disabled={placeStatus === 'busy'}>
+          {placeStatus === 'busy' ? <Loader2 className="w-4 h-4 animate-spin" /> : t('go')}
+        </Button>
       </div>
+      {placeStatus === 'not_found' && <p role="status" className="text-sm text-red-800">{t('placeNotFound')}</p>}
+      <button type="button" data-control="denied-retry" onClick={useMyLocation} className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-[#4a5d23] underline">
+        <LocateFixed className="w-4 h-4" />
+        {t('useMyLocation')}
+      </button>
+    </form>
+  )
 
-      {/* Right Panel: Resource Details (conditional). On phones the same details open in a modal
-          bottom sheet (portalled to <body>, so the shell card's backdrop-filter cannot clip it). Closing
-          it leaves the map or list exactly as it was. */}
-      {selectedResource && !isPhone && (
-        <div className="w-64 flex-shrink-0 bg-card/50 rounded-xl p-4 overflow-y-auto">
-          {detailContent}
+  const listBody = (
+    <div className="space-y-1" data-testid="map-resource-list-rows">
+      {(!listOrigin || geoError) && !isSearchActive && placeEntry}
+      {listRows.map((resource) => (
+        <ResourceListItem
+          key={resource.id}
+          resource={resource}
+          locale={locale}
+          isSelected={selectedResource?.id === resource.id}
+          onClick={() => handleResourceSelect(resource, 'list')}
+        />
+      ))}
+      {listLoading && (
+        <div className="text-center py-6 text-stone-600" role="status">
+          <Loader2 className="w-6 h-6 mx-auto mb-2 animate-spin" />
+          <p className="text-sm">{t('loading')}</p>
         </div>
       )}
-      <Sheet
-        open={isPhone && selectedResource !== null}
-        onOpenChange={(open) => {
-          if (!open) setSelectedResource(null)
-        }}
+      {!listLoading && listError && (
+        <div data-testid="map-resource-error" className="text-center py-6 text-stone-700 px-2 space-y-2">
+          <p className="text-sm">{t('loadError')}</p>
+          {listOrigin && !isSearchActive && (
+            <Button variant="outline" className="min-h-11" data-control="error-retry" onClick={nearest.retry}>{t('retry')}</Button>
+          )}
+          <button
+            type="button"
+            data-testid="map-ask-assistant-btn"
+            data-control="error-assistant"
+            onClick={() => handleAskAssistantAboutMapError(listError)}
+            className="flex w-full min-h-11 items-center justify-center gap-1.5 rounded-lg bg-[#4a5d23] text-white text-sm font-medium hover:bg-[#3d4d1c]"
+          >
+            <MessageCircle className="w-4 h-4" />
+            {t('getHelp')}
+          </button>
+        </div>
+      )}
+      {!listLoading && !listError && listRows.length === 0 && (listOrigin || isSearchActive) && (
+        <p data-testid="map-empty" className="text-center py-6 text-sm text-stone-700">
+          {isSearchActive ? <>&ldquo;{trimmedSearchQuery}&rdquo; — </> : null}
+          {t('empty')}
+        </p>
+      )}
+    </div>
+  )
+
+  const countLine = !listOrigin && !isSearchActive ? null : (
+    <p className="px-4 pb-2 text-sm font-medium text-stone-800" data-testid="map-sheet-count">
+      {t('nearbyCount').replace('{n}', String(listRows.length))}
+    </p>
+  )
+
+  return (
+    <div data-view-mode={viewMode} className="h-full flex flex-col gap-2 md:gap-3 min-h-0" dir={dir(locale)} lang={locale}>
+      {/* Top bar: search, category filter, Map | List */}
+      <div className="shrink-0 space-y-2">
+        <div className="flex items-center gap-2">
+          <div className="relative flex-1 min-w-0">
+            <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-600" aria-hidden />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={t('searchPlaceholder')}
+              aria-label={t('searchPlaceholder')}
+              data-control="search"
+              className="h-11 ps-9 text-stone-900 placeholder:text-stone-500"
+            />
+          </div>
+          <Button
+            variant={showCategoryFilter ? 'secondary' : 'outline'}
+            size="icon"
+            className="h-11 w-11 shrink-0"
+            data-control="filter-open"
+            aria-expanded={showCategoryFilter}
+            aria-label={t('filterCategories')}
+            onClick={() => setShowCategoryFilter(!showCategoryFilter)}
+          >
+            <Filter className="w-4 h-4" />
+          </Button>
+          <div role="tablist" aria-label={t('viewSwitch')} className="flex shrink-0 rounded-lg bg-stone-200 p-0.5">
+            {(['map', 'list'] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                role="tab"
+                id={`map-tab-${mode}`}
+                aria-selected={viewMode === mode}
+                aria-controls={mode === 'map' ? 'map-view-panel' : 'map-list-panel'}
+                tabIndex={viewMode === mode ? 0 : -1}
+                onClick={() => changeViewMode(mode)}
+                onKeyDown={handleViewTabKeyDown}
+                className={`inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-md px-2 text-sm font-medium ${
+                  viewMode === mode ? 'bg-[#4a5d23] text-white' : 'text-stone-800 hover:bg-stone-300'
+                }`}
+              >
+                {mode === 'map' ? <MapIcon className="w-4 h-4" aria-hidden /> : <List className="w-4 h-4" aria-hidden />}
+                <span className="max-[359px]:sr-only">{t(mode === 'map' ? 'mapTab' : 'listTab')}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+        {showCategoryFilter && (
+          <div className="flex gap-1.5 overflow-x-auto pb-1" data-testid="map-category-chips">
+            <button
+              type="button"
+              aria-pressed={!selectedCategory}
+              data-control="filter-category"
+              onClick={() => setSelectedCategory(null)}
+              className={`shrink-0 min-h-10 px-3 rounded-full text-sm font-medium ${!selectedCategory ? 'bg-[#4a5d23] text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'}`}
+            >
+              {t('all')}
+            </button>
+            {['food', 'housing', 'healthcare', 'employment', 'education', 'legal', 'eitc_tax_filing', 'free_legal', 'prenatal_natal_care', 'waste_disposal', 'free_camping', 'free_goods_donation'].map((key) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={selectedCategory === key}
+                data-control="filter-category"
+                onClick={() => setSelectedCategory(selectedCategory === key ? null : key)}
+                className={`shrink-0 min-h-10 px-3 rounded-full text-sm font-medium whitespace-nowrap ${selectedCategory === key ? 'bg-[#4a5d23] text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'}`}
+              >
+                {resourceCategoryLabel(key, locale)}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* List view: the nearest-first list on its own (every width). */}
+      <div
+        id="map-list-panel"
+        role="tabpanel"
+        aria-labelledby="map-tab-list"
+        data-testid="map-resource-list"
+        hidden={viewMode !== 'list'}
+        className="min-h-0 flex-1 overflow-y-auto"
       >
-        <SheetContent
-          side="bottom"
-          hideDefaultClose
-          aria-describedby={undefined}
-          data-testid="map-resource-sheet"
-          className="z-[60] bg-[#faf9f6] shadow-2xl"
-          overlayClassName="z-[60] bg-black/20"
-          onCloseAutoFocus={focusDetailsOpener}
-        >
-          <SheetTitle className="sr-only">{selectedResource?.name}</SheetTitle>
-          {detailContent}
-        </SheetContent>
-      </Sheet>
+        {viewMode === 'list' && (selectedResource ? <div className="p-1">{detailContent}</div> : <>{countLine}{listBody}</>)}
+      </div>
+
+      {/* Map view: the map fills the slot; phones get the bottom sheet, md+ a start-side panel. */}
+      <div className={`min-h-0 flex-1 flex gap-3 ${viewMode === 'list' ? 'hidden' : ''}`}>
+        {!isPhone && viewMode === 'map' && (
+          <aside aria-label={t('sheetLabel')} data-testid="map-side-panel" className="w-72 lg:w-80 shrink-0 overflow-y-auto rounded-xl bg-[#faf9f6] p-2">
+            {selectedResource ? detailContent : <>{countLine}{listBody}</>}
+          </aside>
+        )}
+        <div id="map-view-panel" role="tabpanel" aria-labelledby="map-tab-map" className="relative flex-1 min-w-0 rounded-xl overflow-hidden">
+          <MapView
+            ref={mapViewRef}
+            initialViewState={viewState}
+            onViewStateChange={handleViewStateChange}
+            onBoundsChange={handleBoundsChange}
+            onUserInteraction={() => {
+              setUserHasMovedMap(true)
+              // The member has taken the map: a focus still in flight settles (abandoned), and the
+              // deep-link popup target and miss line are done.
+              focusSession.memberTookMap()
+              setFocusedPin(null)
+              setFocusMiss(false)
+            }}
+            className="h-full"
+          >
+            {clusters.map((cluster) =>
+              cluster.isCluster ? (
+                <ClusterMarker
+                  key={cluster.id}
+                  longitude={cluster.longitude}
+                  latitude={cluster.latitude}
+                  pointCount={cluster.pointCount!}
+                  onClick={() => handleClusterClick(cluster.clusterId!, cluster.longitude, cluster.latitude)}
+                />
+              ) : cluster.resource?.is_volunteer_resource ? (
+                <VolunteerMarker
+                  key={cluster.id}
+                  resource={cluster.resource}
+                  onClick={() => handleResourceSelect(cluster.resource as MapResource, 'marker')}
+                />
+              ) : (
+                <ResourceMarker
+                  key={cluster.id}
+                  resource={cluster.resource!}
+                  onClick={() => handleResourceSelect(cluster.resource as MapResource, 'marker')}
+                  focused={isFocusedPin(focusedPin, 'resource', cluster.resource!.id)}
+                  adminEdit
+                  locale={locale}
+                  detailsInSheet
+                  sheetOpen={selectedResource?.id === cluster.resource!.id}
+                />
+              )
+            )}
+            {/* SNAP food-access layer — distinct green food-basket markers, isolated
+                from resource markers/clustering. Toggled via showSnapLayer. */}
+            {showSnapLayer &&
+              snapRetailers.map((retailer) => <SnapRetailerMarker key={`snap-${retailer.id}`} retailer={retailer} />)}
+            {/* P4a local-business leaf layer — one unclustered leaf per approved business (CINV2). */}
+            {viewportBusinesses.map((business) => (
+              <BusinessMarker
+                key={`business-${business.id}`}
+                business={business}
+                focused={isFocusedPin(focusedPin, 'business', business.id)}
+                locale={locale}
+              />
+            ))}
+            {/* Org leaf layer — one unclustered indigo pin per active located non-business org. */}
+            {viewportOrganizations.map((organization) => (
+              <OrgMarker
+                key={`org-${organization.id}`}
+                organization={organization}
+                focused={isFocusedPin(focusedPin, 'organization', organization.id)}
+                locale={locale}
+              />
+            ))}
+            {/* Safety alert markers — rendered on top of resource markers */}
+            {safetyAlerts.map((alert) => (
+              <SafetyAlertMarker
+                key={alert.id}
+                alert={alert}
+                onVote={voteAlert}
+                currentUserId={currentUserId}
+                onUpdate={updateAlert}
+                onDelete={deleteAlert}
+                focused={isFocusedPin(focusedPin, 'safety_alert', alert.id)}
+              />
+            ))}
+            {/* Staging pin — shown while safety alert wizard is open */}
+            {stagingPin && (
+              <StagingAlertPin
+                lng={stagingPin.lng}
+                lat={stagingPin.lat}
+                type={stagingPin.type}
+                onDrag={handleStagingPinDragEnd}
+                onDragEnd={handleStagingPinDragEnd}
+              />
+            )}
+          </MapView>
+          {/* Deep-link miss: always mounted so the line is announced politely when it appears. */}
+          <p
+            role="status"
+            data-testid="map-focus-miss"
+            className={
+              focusMiss
+                ? 'absolute top-14 left-1/2 z-10 max-w-[90%] -translate-x-1/2 rounded-lg border border-stone-200 bg-white/95 px-3 py-2 text-sm text-stone-800 shadow-md'
+                : 'sr-only'
+            }
+          >
+            {focusMiss ? t('focusNotOnMap') : ''}
+          </p>
+          {/* SNAP food-access layer toggle — top start, clear of the top-end map controls */}
+          <button
+            type="button"
+            data-control="snap-toggle"
+            onClick={() => setShowSnapLayer((v) => !v)}
+            aria-pressed={showSnapLayer}
+            title={showSnapLayer ? 'Hide SNAP food-access retailers' : 'Show SNAP food-access retailers'}
+            className={`absolute top-3 start-3 z-10 inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-xs font-medium shadow-md transition-colors ${
+              showSnapLayer ? 'bg-[#15803d] text-white hover:bg-[#116631]' : 'bg-white/95 text-stone-700 hover:bg-white'
+            }`}
+          >
+            <ShoppingBasket className="h-3.5 w-3.5" />
+            SNAP
+          </button>
+          {/* Report/volunteer controls sit above the sheet's peek on phones. */}
+          <div
+            className={`pointer-events-none absolute inset-x-0 top-0 z-30 [&>*]:pointer-events-auto ${
+              isPhone ? (sheetSnap === 'peek' ? 'bottom-[120px]' : 'bottom-1/2') : 'bottom-0'
+            }`}
+          >
+            {/* Bubble menu — all roles report hazards; providers also add resources */}
+            <HazardBubbleMenu
+              viewCenter={currentMapCenter}
+              onPlaceAlert={placeAlert}
+              onAddResource={() => setVolunteerFabOpen(true)}
+              onWizardOpen={handleWizardOpen}
+              onWizardClose={handleWizardClose}
+              onAddressGeocoded={handleAddressGeocoded}
+              stagingCoords={stagingPin ? { lng: stagingPin.lng, lat: stagingPin.lat } : null}
+              externalOpen={hazardMenuOpen}
+              onExternalOpenChange={setHazardMenuOpen}
+            />
+            {/* VolunteerResourceFAB kept for providers — controlled via volunteerFabOpen */}
+            <VolunteerResourceFAB externalOpen={volunteerFabOpen} onExternalOpenChange={setVolunteerFabOpen} />
+          </div>
+          {isPhone && (
+            <BottomSheet
+              snap={sheetSnap}
+              onSnapChange={changeSheet}
+              label={t('sheetLabel')}
+              handleLabel={t('sheetHandle')}
+              header={selectedResource ? null : countLine}
+            >
+              {selectedResource ? detailContent : listBody}
+            </BottomSheet>
+          )}
+        </div>
+      </div>
     </div>
   )
 }

@@ -128,5 +128,9 @@ describe('map phone telemetry labels', () => {
   it('map.resource.open and map.view_mode.change register exactly their outcome labels', () => {
     expect(EVENT_REGISTRY['map.resource.open']).toEqual(['source', 'width_bucket'])
     expect(EVENT_REGISTRY['map.view_mode.change']).toEqual(['to', 'width_bucket'])
+    // Phone sheet + location entry (2026-12-19): enums and a width bucket only — no coordinates,
+    // resource ids or typed place text.
+    expect(EVENT_REGISTRY['map.sheet.change']).toEqual(['to', 'via', 'width_bucket'])
+    expect(EVENT_REGISTRY['map.location.resolve']).toEqual(['outcome', 'width_bucket'])
   })
 })

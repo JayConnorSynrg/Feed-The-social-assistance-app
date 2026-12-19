@@ -343,10 +343,12 @@ export const EVENT_REGISTRY: Readonly<Record<string, readonly string[]>> = {
   'map.orgs_in_bounds.error': ['result_count'],
   'map.pins.rendered': ['approximate_pins', 'event', 'surface', 'tier_histogram', 'total_pins'],
   // width_bucket is a coarse screen-width class (xs/sm/md/lg), not map viewport bounds.
+  'map.location.resolve': ['outcome', 'width_bucket'],
   'map.resource.open': ['source', 'width_bucket'],
   'map.resources_in_bounds.complete': ['category', 'limit'],
   'map.resources_in_bounds.error': ['category', 'limit'],
   'map.search.fly': ['result_count', 'zoom'],
+  'map.sheet.change': ['to', 'via', 'width_bucket'],
   'map.snap_retailers_in_bounds.complete': ['limit'],
   'map.snap_retailers_in_bounds.error': ['limit'],
   'map.view_mode.change': ['to', 'width_bucket'],

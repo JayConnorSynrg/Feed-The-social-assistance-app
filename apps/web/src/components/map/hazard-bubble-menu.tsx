@@ -490,7 +490,7 @@ export function HazardBubbleMenu({
       <button
         className={cn(
           'absolute bottom-4 right-4 w-12 h-12 rounded-full text-white shadow-lg flex items-center justify-center transition-colors z-10',
-          panelOpen ? 'bg-stone-600 hover:bg-stone-700' : 'bg-amber-500 hover:bg-amber-600'
+          panelOpen ? 'bg-stone-600 hover:bg-stone-700' : 'bg-amber-700 hover:bg-amber-800'
         )}
         aria-label={panelOpen ? 'Close safety menu' : 'Report a hazard or add a resource'}
         data-testid="hazard-menu-trigger"
@@ -502,7 +502,7 @@ export function HazardBubbleMenu({
       {/* Non-modal side panel — no overlay, no portal, absolute within map container */}
       <div
         className={cn(
-          'absolute right-0 top-0 bottom-0 w-80 bg-white/95 backdrop-blur-sm shadow-xl z-20',
+          'absolute right-0 top-0 bottom-0 w-80 max-w-full bg-white/95 backdrop-blur-sm shadow-xl z-20',
           'transition-transform duration-300 ease-in-out flex flex-col',
           panelOpen ? 'translate-x-0' : 'translate-x-full'
         )}

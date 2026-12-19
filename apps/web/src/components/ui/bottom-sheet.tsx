@@ -1,0 +1,152 @@
+'use client'
+
+// apps/web/src/components/ui/bottom-sheet.tsx
+// Owner: Jelal Connor / SYNRG SCALING, LLC
+//
+// Non-modal three-state bottom sheet (peek / half / full) on the `motion` dependency, the option the
+// 2026-12-18 sheet spike chose. It sits inside a positioned parent and covers the bottom of it; the
+// content behind stays interactive. Gestures: drag the handle; pull down on the scroll area while it
+// is at its top (touch) and the sheet takes the gesture. Tap alternative (WCAG 2.5.7): the handle is
+// a button that cycles peek → half → full. Reduced motion changes state instantly. Pull direction is
+// vertical only, so RTL does not affect it. State rules live in lib/sheet-state.ts.
+
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { animate, motion, useMotionValue, useReducedMotion } from 'motion/react'
+import { nextSnap, settleSnap, shouldHandOff, snapHeights, type SheetSnap } from '@/lib/sheet-state'
+
+interface BottomSheetProps {
+  snap: SheetSnap
+  onSnapChange: (snap: SheetSnap, via: 'drag' | 'handle') => void
+  /** Accessible name of the sheet region. */
+  label: string
+  /** Accessible name of the handle button. */
+  handleLabel: string
+  /** Always-visible header (shown at peek). */
+  header?: ReactNode
+  children: ReactNode
+  peek?: number
+}
+
+export function BottomSheet({ snap, onSnapChange, label, handleLabel, header, children, peek = 120 }: BottomSheetProps) {
+  const reduce = useReducedMotion()
+  const rootRef = useRef<HTMLElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const [height, setHeight] = useState(0)
+  const y = useMotionValue(10_000)
+  const heights = snapHeights(height, peek)
+  const offset = useCallback((k: SheetSnap) => height - snapHeights(height, peek)[k], [height, peek])
+
+  // Measure the parent (the panel slot), not the window: the sheet lives inside the card.
+  useLayoutEffect(() => {
+    const parent = rootRef.current?.parentElement
+    if (!parent) return
+    const measure = () => setHeight(parent.clientHeight)
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(parent)
+    return () => ro.disconnect()
+  }, [])
+
+  // Follow the controlled state (and a resize) to its offset.
+  useEffect(() => {
+    if (!height) return
+    const target = offset(snap)
+    if (reduce) y.set(target)
+    else animate(y, target, { type: 'spring', stiffness: 400, damping: 40 })
+  }, [snap, height, offset, reduce, y])
+
+  // One drag routine for the handle (pointer) and the list hand-off (touch).
+  const suppressClick = useRef(false)
+  const drag = useRef<{ startY: number; startOffset: number; lastY: number; lastT: number; v: number } | null>(null)
+  const begin = (clientY: number) => {
+    drag.current = { startY: clientY, startOffset: y.get(), lastY: clientY, lastT: performance.now(), v: 0 }
+  }
+  const move = (clientY: number) => {
+    const d = drag.current
+    if (!d) return
+    const now = performance.now()
+    if (now > d.lastT) d.v = ((clientY - d.lastY) / (now - d.lastT)) * 1000
+    d.lastY = clientY
+    d.lastT = now
+    y.set(Math.max(0, Math.min(offset('peek'), d.startOffset + clientY - d.startY)))
+  }
+  const end = () => {
+    const d = drag.current
+    if (!d) return
+    drag.current = null
+    const to = settleSnap(heights, snap, height - y.get(), d.v)
+    if (to === snap) animate(y, offset(snap), reduce ? { duration: 0 } : { type: 'spring', stiffness: 400, damping: 40 })
+    else onSnapChange(to, 'drag')
+  }
+
+  // Pull-down hand-off: a non-passive touchmove so the sheet can claim a gesture the browser would
+  // otherwise keep as a pan-y scroll (the spike's Chromium gap).
+  useEffect(() => {
+    const el = scrollRef.current
+    if (!el) return
+    let startY: number | null = null
+    let handed = false
+    const onStart = (e: TouchEvent) => { startY = e.touches[0].clientY; handed = false }
+    const onMove = (e: TouchEvent) => {
+      if (startY == null) return
+      const cy = e.touches[0].clientY
+      if (!handed && shouldHandOff(el.scrollTop, cy - startY)) { handed = true; begin(cy) }
+      if (handed) { e.preventDefault(); move(cy) }
+    }
+    const onEnd = () => { if (handed) end(); startY = null; handed = false }
+    el.addEventListener('touchstart', onStart, { passive: true })
+    el.addEventListener('touchmove', onMove, { passive: false })
+    el.addEventListener('touchend', onEnd)
+    el.addEventListener('touchcancel', onEnd)
+    return () => {
+      el.removeEventListener('touchstart', onStart)
+      el.removeEventListener('touchmove', onMove)
+      el.removeEventListener('touchend', onEnd)
+      el.removeEventListener('touchcancel', onEnd)
+    }
+  })
+
+  return (
+    <motion.section
+      ref={rootRef}
+      aria-label={label}
+      data-testid="map-sheet"
+      data-snap={snap}
+      className="absolute inset-x-0 bottom-0 z-20 flex flex-col rounded-t-2xl bg-[#faf9f6] shadow-[0_-4px_16px_rgba(0,0,0,0.15)]"
+      style={{ y, height: height || '100%', visibility: height ? 'visible' : 'hidden' }}
+    >
+      <button
+        type="button"
+        data-control="sheet-handle"
+        aria-label={handleLabel}
+        aria-expanded={snap !== 'peek'}
+        data-snap={snap}
+        className="flex h-11 w-full shrink-0 touch-none items-center justify-center rounded-t-2xl focus-visible:outline focus-visible:outline-3 focus-visible:outline-[#4a5d23]"
+        onClick={() => {
+          if (suppressClick.current) { suppressClick.current = false; return }
+          onSnapChange(nextSnap(snap), 'handle')
+        }}
+        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); begin(e.clientY) }}
+        onPointerMove={(e) => { if (drag.current && Math.abs(e.clientY - drag.current.startY) > 4) move(e.clientY) }}
+        onPointerUp={(e) => {
+          // A press that never moved is a tap: the click handler cycles the state.
+          if (drag.current && Math.abs(e.clientY - drag.current.startY) <= 4) { drag.current = null; return }
+          suppressClick.current = true
+          end()
+        }}
+        onPointerCancel={end}
+      >
+        <span aria-hidden className="h-1.5 w-10 rounded-full bg-stone-400" />
+      </button>
+      {header}
+      <div
+        ref={scrollRef}
+        data-testid="map-sheet-scroll"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-[max(1rem,env(safe-area-inset-bottom))]"
+        style={{ touchAction: 'pan-y' }}
+      >
+        {children}
+      </div>
+    </motion.section>
+  )
+}

@@ -30,7 +30,7 @@ interface UseViewportResourcesReturn {
 }
 
 // Type for resource row from database
-interface ResourceRow {
+export interface ResourceRow {
   id: string
   name: string
   description: string | null
@@ -72,6 +72,39 @@ function parseEWKBPoint(hex: string): [number, number] | null {
   } catch {
     return null
   }
+}
+
+/** One resources_in_bounds row as a map Resource (location: EWKB hex or GeoJSON; 0,0 when unreadable). */
+export function resourceFromRow(row: ResourceRow): Resource {
+  let latitude = 0
+  let longitude = 0
+
+  if (row.location) {
+    const coords =
+      typeof row.location === 'string'
+        ? parseEWKBPoint(row.location)
+        : (row.location.coordinates ?? null)
+    if (coords) {
+      ;[longitude, latitude] = coords
+    }
+}
+
+return {
+  id: row.id,
+  name: row.name,
+  description: row.description,
+  category: row.category,
+  address_line1: row.address_line1,
+  city: row.city,
+  state: row.state,
+  phone: row.phone,
+  website: row.website,
+  hours_of_operation: row.hours_of_operation,
+  latitude,
+  longitude,
+  is_volunteer_resource: row.is_volunteer_resource ?? false,
+  geocode_accuracy: row.geocode_accuracy ?? null,
+}
 }
 
 export function useViewportResources({
@@ -135,37 +168,8 @@ export function useViewportResources({
 
         if (queryError) throw queryError
 
-        const transformedResources: Resource[] = ((data || []) as ResourceRow[]).map((row) => {
-          let latitude = 0
-          let longitude = 0
-
-          if (row.location) {
-            const coords =
-              typeof row.location === 'string'
-                ? parseEWKBPoint(row.location)
-                : (row.location.coordinates ?? null)
-            if (coords) {
-              ;[longitude, latitude] = coords
-            }
-          }
-
-          return {
-            id: row.id,
-            name: row.name,
-            description: row.description,
-            category: row.category,
-            address_line1: row.address_line1,
-            city: row.city,
-            state: row.state,
-            phone: row.phone,
-            website: row.website,
-            hours_of_operation: row.hours_of_operation,
-            latitude,
-            longitude,
-            is_volunteer_resource: row.is_volunteer_resource ?? false,
-            geocode_accuracy: row.geocode_accuracy ?? null,
-          }
-        }).filter((r) => r.latitude !== 0 && r.longitude !== 0)
+        const transformedResources: Resource[] = ((data || []) as ResourceRow[]).map(resourceFromRow
+        ).filter((r) => r.latitude !== 0 && r.longitude !== 0)
 
         // Category filter applied client-side (RPC returns all categories)
         const filtered = category
