@@ -1,60 +1,37 @@
 'use client'
 
 // apps/web/src/components/layout/feed-shell.tsx
-// New FEED layout with floating card design over nature background
-// Based on concept: Single-page app with persistent shell and dynamic content area
-// V2: Separated interactive area from metrics, role-based content visibility
+// The FEED app shell (approved shell variant B, docs/design/mobile/shell/): one floating card over
+// the wheat-field background. Phones and tablets get a top bar whose ☰ opens a modal navigation
+// drawer from the reading-start edge; from lg up the same list stays open as a labelled side menu.
+// Every panel the viewer may open is listed by its full name in three groups. The page is a single
+// route: panels switch through setActivePanel, hashes, PANEL_ALIASES and #panel?focus= links.
 
-import React, { useState, createContext, useContext, useCallback, useEffect, useMemo } from 'react'
+import React, { useState, createContext, useContext, useCallback, useEffect, useMemo, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   MessageSquare,
   Map,
   Newspaper,
-  FileText,
   FolderOpen,
-  ClipboardList,
   Settings,
   Home,
-  LogIn,
-  UserPlus,
+  LogOut,
   Menu,
   X,
-  TrendingUp,
-  Heart,
-  Package,
-  Leaf,
-  ExternalLink,
-  Compass,
   Search,
-  ScrollText,
-  Calendar,
+  Compass,
   ShieldAlert,
 } from 'lucide-react'
 import { logEvent, logger } from '@/lib/logger'
 import { parseHash, type FocusKind, type FocusTarget } from '@/lib/deep-link'
 import { useAdminTier } from '@/hooks/use-admin-tier'
+import { useProfileLocale } from '@/hooks/use-profile-locale'
+import { dir, type Locale } from '@/lib/i18n'
+import { shellT, type ShellMessages } from '@/lib/i18n-shell'
+import { widthBucket, type DocumentsAccess } from '@/lib/panel-access'
 import { resolveFeedSubtab } from '@/components/feed/feed-subtab'
-
-// ============================================
-// USER ROLES & CONTEXT
-// ============================================
-export type UserRole =
-  | 'recipient'      // Seeking food/assistance
-  | 'donor'          // Donating food/resources
-  | 'volunteer'      // Community volunteer
-  | 'agency'         // Nonprofit organization
-  | 'program'        // Government program
-  | 'admin'          // Platform administrator
-
-export type UserFocus =
-  | 'food'           // Food assistance focus
-  | 'housing'        // Housing assistance
-  | 'healthcare'     // Healthcare services
-  | 'employment'     // Job assistance
-  | 'community'      // General community
-  | 'donations'      // Donating/giving
 
 type PanelType = 'chat' | 'map' | 'programs' | 'feed' | 'applications' | 'documents' | 'forms' | 'settings' | 'overview' | 'messages' | 'wizard' | 'petitions' | 'events' | 'businesses' | 'organizations'
 
@@ -66,12 +43,9 @@ type PanelType = 'chat' | 'map' | 'programs' | 'feed' | 'applications' | 'docume
 export type PanelParams = Record<string, unknown> & { focus?: FocusTarget }
 
 interface ShellContextType {
+  /** The panel on screen (a gated request is shown as Home — see effectivePanel). */
   activePanel: PanelType
   setActivePanel: (panel: PanelType) => void
-  userRole: UserRole
-  setUserRole: (role: UserRole) => void
-  userFocus: UserFocus[]
-  setUserFocus: (focus: UserFocus[]) => void
   panelParams: PanelParams
   setPanelParams: React.Dispatch<React.SetStateAction<PanelParams>>
 }
@@ -79,10 +53,6 @@ interface ShellContextType {
 const ShellContext = createContext<ShellContextType>({
   activePanel: 'chat',
   setActivePanel: () => {},
-  userRole: 'recipient',
-  setUserRole: () => {},
-  userFocus: ['food'],
-  setUserFocus: () => {},
   panelParams: {},
   setPanelParams: () => {},
 })
@@ -97,54 +67,64 @@ export const usePanelContext = () => {
 // ============================================
 // NAVIGATION CONFIG
 // ============================================
-type TopNavItem = { label: string; panel?: PanelType; href?: string }
+type NavPanel = 'overview' | 'chat' | 'map' | 'programs' | 'feed' | 'documents' | 'wizard' | 'settings'
+type NavItem = { panel: NavPanel; icon: React.ElementType; label: keyof ShellMessages }
+type NavGroup = { label: keyof ShellMessages; items: NavItem[] }
 
-const TOP_NAV_ITEMS: TopNavItem[] = [
-  { label: 'Home', panel: 'overview' },
-  { label: 'AI Assistant', panel: 'chat' },
-  { label: 'Resources', panel: 'map' },
-  { label: 'Community', panel: 'feed' },
+const NAV_GROUPS: NavGroup[] = [
+  {
+    label: 'groupFindHelp',
+    items: [
+      { panel: 'map', icon: Map, label: 'panelMap' },
+      { panel: 'programs', icon: Search, label: 'panelPrograms' },
+      { panel: 'wizard', icon: Compass, label: 'panelWizard' },
+      { panel: 'chat', icon: MessageSquare, label: 'panelChat' },
+    ],
+  },
+  { label: 'groupCommunity', items: [{ panel: 'feed', icon: Newspaper, label: 'panelFeed' }] },
+  {
+    label: 'groupYours',
+    items: [
+      { panel: 'overview', icon: Home, label: 'panelOverview' },
+      { panel: 'documents', icon: FolderOpen, label: 'panelDocuments' },
+      { panel: 'settings', icon: Settings, label: 'panelSettings' },
+    ],
+  },
 ]
 
-// Admin nav entry — appended only for admins (is_current_user_admin RPC).
-// Uses href so the click navigates to the server-gated /moderation route
-// rather than switching an in-shell panel.
-const ADMIN_TOP_NAV_ITEM: TopNavItem = { label: 'Admin', href: '/moderation' }
-
-type SidebarIconItem = {
-  panel?: PanelType
-  href?: string
-  icon: React.ElementType
-  label: string
-  roles?: UserRole[]
+/** The groups and items a viewer sees: the Documents panel only when access is 'allowed'
+ *  (lib/panel-access.ts) — never while it is still pending. Empty groups are dropped. */
+export function visibleNavGroups(access: DocumentsAccess): NavGroup[] {
+  return NAV_GROUPS.map((g) => ({
+    ...g,
+    items: g.items.filter((item) => item.panel !== 'documents' || access === 'allowed'),
+  })).filter((g) => g.items.length > 0)
 }
 
-const SIDEBAR_ICONS: SidebarIconItem[] = [
-  { panel: 'overview', icon: Home, label: 'Overview' },
-  { panel: 'chat', icon: MessageSquare, label: 'AI Assistant' },
-  { panel: 'map', icon: Map, label: 'Resource Map' },
-  { panel: 'programs', icon: Search, label: 'Browse Programs' },
-  { panel: 'feed', icon: Newspaper, label: 'Community & Messages' },
-  // applications, events, petitions, businesses, organizations are now subtabs of documents/feed respectively
-  { panel: 'documents', icon: FolderOpen, label: 'Documents & Forms', roles: ['recipient', 'agency', 'program'] },
-  { panel: 'wizard', icon: Compass, label: 'Get Help Finding Resources' },
-  { panel: 'settings', icon: Settings, label: 'Settings' },
-]
+/** The panel on screen for a requested panel: Documents (and its #forms / #applications aliases,
+ *  which resolve to it before they get here) shows only when access is 'allowed'; otherwise Home. */
+export function effectivePanel(requested: PanelType, access: DocumentsAccess): PanelType {
+  return requested === 'documents' && access !== 'allowed' ? 'overview' : requested
+}
+
+const PANEL_LABEL_KEYS: Partial<Record<PanelType, keyof ShellMessages>> = Object.fromEntries(
+  NAV_GROUPS.flatMap((g) => g.items.map((i) => [i.panel, i.label]))
+)
 
 /**
- * Accessible name for the panel content region: the active panel's IconSidebar
- * label (the same text a sighted user sees on the selected sidebar button).
+ * Accessible name for the panel content region: the active panel's name as the menu shows it.
  */
-export function panelRegionLabel(panel: PanelType): string {
-  return SIDEBAR_ICONS.find((item) => item.panel === panel)?.label ?? 'Panel'
+export function panelRegionLabel(panel: PanelType, locale: Locale = 'en'): string {
+  const key = PANEL_LABEL_KEYS[panel]
+  return key ? shellT(locale, key) : 'Panel'
 }
 
-// Admin sidebar entry — appended only for admins. href navigates to the
-// server-gated /moderation route (no in-shell panel for admin).
-const ADMIN_SIDEBAR_ICON: SidebarIconItem = {
-  href: '/moderation',
-  icon: ShieldAlert,
-  label: 'Admin',
+type PanelSwitchSource = 'drawer' | 'side_menu' | 'deeplink'
+
+/** One nav.panel.switch row: closed labels only (panel id, source, coarse width class). */
+function logPanelSwitch(panel: PanelType, source: PanelSwitchSource) {
+  if (typeof window === 'undefined') return
+  logEvent('nav.panel.switch', { panel, source, width_bucket: widthBucket(window.innerWidth) })
 }
 
 // Panel aliases: these are deep-link inputs that resolve to a parent panel + subtab.
@@ -163,379 +143,141 @@ const PANEL_ALIASES: Record<string, { panel: PanelType; subtab: string; params?:
 }
 
 // ============================================
-// TOP NAVIGATION BAR
+// NAVIGATION LIST (drawer and side menu share it)
 // ============================================
-interface TopNavProps {
-  isAuthenticated?: boolean
+interface AccountProps {
+  isAuthenticated: boolean
+  /** Auth is still settling: no account controls yet (they would flip from visitor to member). */
+  authLoading: boolean
   userName?: string
   onSignOut?: () => void
 }
 
-function TopNav({ isAuthenticated = false, userName, onSignOut }: TopNavProps) {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const { activePanel, setActivePanel } = useShellContext()
+function AccountBlock({ surface, locale, isAuthenticated, authLoading, userName, onSignOut }: AccountProps & { surface: 'dr' | 'side'; locale: Locale }) {
   const router = useRouter()
-  const { tier } = useAdminTier()
-
-  // Admin entry appears for any tier (P3.1: >= Community Moderator).
-  const navItems = tier != null ? [...TOP_NAV_ITEMS, ADMIN_TOP_NAV_ITEM] : TOP_NAV_ITEMS
-
-  return (
-    <header className="h-16 flex items-center justify-between px-6 border-b border-stone-200/50 bg-white flex-shrink-0">
-      {/* Logo */}
-      <button onClick={() => setActivePanel('overview')} className="flex items-center gap-2">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/feed-logo.svg" alt="FEED" className="w-8 h-8" />
-        <span className="font-semibold text-stone-800 hidden sm:inline">FEED</span>
-      </button>
-
-      {/* Desktop Navigation */}
-      <nav className="hidden md:flex items-center gap-6">
-        {navItems.map((item) =>
-          item.href ? (
-            <Link
-              key={item.label}
-              href={item.href}
-              className="text-sm transition-colors flex items-center gap-1 text-[#4a5d23] hover:text-[#3d4d1c] font-medium"
-            >
-              <ShieldAlert className="w-4 h-4" />
-              {item.label}
-            </Link>
-          ) : (
-            <button
-              key={item.label}
-              onClick={() => item.panel && setActivePanel(item.panel)}
-              className={`text-sm transition-colors flex items-center gap-1 ${
-                item.panel === activePanel
-                  ? 'text-[#4a5d23] font-medium'
-                  : 'text-stone-500 hover:text-stone-800'
-              }`}
-            >
-              {item.label}
-            </button>
-          )
-        )}
-      </nav>
-
-      {/* Auth Buttons */}
-      <div className="flex items-center gap-3">
-        {isAuthenticated ? (
-          <div className="flex items-center gap-3">
-            <span className="text-sm text-stone-500 hidden sm:inline">
-              {userName}
-            </span>
-            <div className="w-8 h-8 rounded-full bg-[#4a5d23]/20 flex items-center justify-center text-xs font-medium text-[#4a5d23]">
-              {userName?.charAt(0)?.toUpperCase() || 'U'}
-            </div>
-            {onSignOut && (
-              <button
-                onClick={async () => {
-                  logger.info('auth.signout', { surface: 'topnav' })
-                  await onSignOut()
-                  router.push('/login')
-                }}
-                className="text-xs text-stone-400 hover:text-stone-600 transition-colors"
-              >
-                Sign out
-              </button>
-            )}
-          </div>
-        ) : (
-          <>
-            <a
-              href="/login"
-              className="text-sm px-4 py-2 rounded-lg border border-stone-300 hover:bg-stone-50 transition-colors hidden sm:inline-flex items-center gap-2 text-stone-700"
-            >
-              <LogIn className="w-4 h-4" />
-              Log In
-            </a>
-            <a
-              href="/signup"
-              className="text-sm px-4 py-2 rounded-lg bg-[#4a5d23] text-white hover:bg-[#3d4d1c] transition-colors inline-flex items-center gap-2"
-            >
-              <UserPlus className="w-4 h-4" />
-              Sign Up
-              <span className="hidden sm:inline">→</span>
-            </a>
-          </>
-        )}
-
-        {/* Mobile Menu Toggle */}
-        <button
-          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          className="md:hidden p-2 hover:bg-stone-100 rounded-lg"
+  if (authLoading) return null
+  if (!isAuthenticated) {
+    return (
+      <div className="grid grid-cols-2 gap-2 px-4 py-3">
+        <a
+          href="/signup"
+          data-control={`b-${surface}-signup`}
+          className="inline-flex h-12 items-center justify-center rounded-xl bg-[#4a5d23] px-3 text-sm font-semibold text-white hover:bg-[#3d4d1c]"
         >
-          {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-        </button>
+          {shellT(locale, 'signUp')}
+        </a>
+        <a
+          href="/login"
+          data-control={`b-${surface}-signin`}
+          className="inline-flex h-12 items-center justify-center rounded-xl border border-stone-300 bg-white px-3 text-sm font-semibold text-stone-800 hover:bg-stone-50"
+        >
+          {shellT(locale, 'signIn')}
+        </a>
       </div>
-
-      {/* Mobile Menu */}
-      {mobileMenuOpen && (
-        <div className="absolute top-16 left-0 right-0 bg-white border-b shadow-lg md:hidden z-50">
-          <nav className="flex flex-col p-4 gap-2">
-            {navItems.map((item) =>
-              item.href ? (
-                <Link
-                  key={item.label}
-                  href={item.href}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="text-sm py-2 px-4 rounded-lg text-left flex items-center gap-2 text-[#4a5d23] font-medium hover:bg-[#4a5d23]/10"
-                >
-                  <ShieldAlert className="w-4 h-4" />
-                  {item.label}
-                </Link>
-              ) : (
-                <button
-                  key={item.label}
-                  className={`text-sm py-2 px-4 rounded-lg text-left ${
-                    item.panel === activePanel ? 'bg-[#4a5d23]/10 text-[#4a5d23] font-medium' : 'hover:bg-stone-100'
-                  }`}
-                  onClick={() => {
-                    if (item.panel) setActivePanel(item.panel)
-                    setMobileMenuOpen(false)
-                  }}
-                >
-                  {item.label}
-                </button>
-              )
-            )}
-          </nav>
-        </div>
-      )}
-    </header>
-  )
-}
-
-// ============================================
-// LEFT ICON SIDEBAR
-// ============================================
-function IconSidebar() {
-  const { activePanel, setActivePanel, userRole } = useShellContext()
-  const { tier } = useAdminTier()
-  const isAdmin = tier != null
-
-  // Filter icons based on user role, then append the admin entry for admins.
-  const visibleIcons = SIDEBAR_ICONS.filter(
-    (item) => !item.roles || item.roles.includes(userRole)
-  )
-  const icons = isAdmin ? [...visibleIcons, ADMIN_SIDEBAR_ICON] : visibleIcons
-
-  return (
-    <aside className="w-24 flex flex-col items-center py-4 px-1.5 justify-evenly border-r border-stone-200/50 bg-white flex-shrink-0">
-      {icons.map(({ panel, href, icon: Icon, label }) => {
-        // href entries (Admin) navigate to a server-gated route via Link.
-        if (href) {
-          return (
-            <Link
-              key={label}
-              href={href}
-              data-testid="sidebar-admin"
-              className="flex flex-col items-center gap-1 px-1.5 py-2 rounded-xl transition-all duration-200 ease-out transform-gpu origin-center group relative w-full hover:scale-[1.08] text-[#4a5d23] hover:bg-[#4a5d23]/10 hover:shadow-sm"
-              title={label}
-            >
-              <Icon className="w-5 h-5 transition-transform duration-200 group-hover:scale-110" />
-              <span className="text-[11px] leading-tight text-center break-words w-full font-medium text-[#4a5d23]">
-                {label}
-              </span>
-            </Link>
-          )
-        }
-        // A sidebar entry is active when the resolved activePanel matches its panel.
-        // Since aliases ('forms', 'messages') resolve to parent panels, the parent
-        // entry lights up correctly without special-casing here.
-        const isActive = activePanel === panel
-        return (
-          <button
-            key={panel}
-            data-testid={`sidebar-${panel}`}
-            onClick={() => panel && setActivePanel(panel)}
-            // Hover expansion uses a transform scale (not font-size/padding) so the
-            // segment + title grow together without reflowing the justify-evenly stack —
-            // a low-vision affordance that keeps the layout stable. transform-gpu +
-            // origin-center keep the growth centered and smooth.
-            className={`flex flex-col items-center gap-1 px-1.5 py-2 rounded-xl transition-all duration-200 ease-out transform-gpu origin-center group relative w-full hover:scale-[1.08] ${
-              isActive
-                ? 'bg-[#4a5d23] text-white shadow-lg scale-[1.04]'
-                : 'hover:bg-stone-100 hover:shadow-sm text-stone-500 hover:text-stone-800'
-            }`}
-            title={label}
-          >
-            <Icon className="w-5 h-5 transition-transform duration-200 group-hover:scale-110" />
-            <span className={`text-[11px] leading-tight text-center break-words w-full ${
-              isActive ? 'text-white font-medium' : 'text-stone-700'
-            }`}>
-              {label}
-            </span>
-          </button>
-        )
-      })}
-    </aside>
-  )
-}
-
-// ============================================
-// WELCOME CARD (Large left card with gauge)
-// ============================================
-interface WelcomeCardProps {
-  userName?: string
-  userRole: UserRole
-}
-
-function WelcomeCard({ userName = 'User', userRole }: WelcomeCardProps) {
-  const today = new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'short', year: 'numeric' })
-
-  // Honest, role-aware tagline — no fabricated stats. Real impact metrics
-  // arrive in a later wave; until then the card welcomes the user warmly.
-  const roleTaglines: Record<UserRole, string> = {
-    recipient: 'Find the support you need, all in one place.',
-    donor: 'Thank you for helping your community.',
-    volunteer: 'Thank you for giving your time.',
-    agency: 'Manage the people and programs you serve.',
-    program: 'Reach the people your program is built for.',
-    admin: 'Keep the community safe and supported.',
+    )
   }
-
-  const tagline = roleTaglines[userRole]
-
   return (
-    <div className="bg-[#f8f6f1] rounded-xl p-5 border border-stone-200/50 shadow-sm h-full flex flex-col">
-      <div className="flex items-center justify-between mb-1">
-        <h3 className="text-lg font-semibold text-stone-800">Welcome back, {userName}!</h3>
-        <Leaf className="w-4 h-4 text-[#4a5d23]" />
+    <div className="border-t border-stone-200/70 px-2 py-2">
+      <div className="flex items-center gap-3 px-2 py-2">
+        <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-lime-100 font-semibold text-[#4a5d23]">
+          {userName?.charAt(0)?.toUpperCase() || '·'}
+        </span>
+        {userName && <bdi dir="auto" className="min-w-0 truncate text-sm font-semibold text-stone-800">{userName}</bdi>}
       </div>
-      <p className="text-xs text-stone-400 mb-6">{today}</p>
-
-      <div className="flex-1 flex flex-col justify-center">
-        <p className="text-base text-stone-700 leading-relaxed">{tagline}</p>
-      </div>
+      {onSignOut && (
+        <button
+          type="button"
+          data-control={`b-${surface}-signout`}
+          onClick={async () => {
+            logger.info('auth.signout', { surface: surface === 'dr' ? 'drawer' : 'side_menu' })
+            await onSignOut()
+            router.push('/login')
+          }}
+          className="flex h-12 w-full items-center gap-3 rounded-xl px-2 text-start text-sm text-stone-700 hover:bg-stone-100"
+        >
+          <LogOut aria-hidden="true" className="h-5 w-5" />
+          {shellT(locale, 'signOut')}
+        </button>
+      )}
     </div>
   )
 }
 
-// ============================================
-// METRICS SECTION (Role-Based with Layout)
-// ============================================
-interface MetricsSectionProps {
-  userRole: UserRole
-  userName?: string
-}
-
-function MetricsSection({ userRole, userName }: MetricsSectionProps) {
-  const { setActivePanel } = useShellContext()
-
+function NavList({
+  surface,
+  locale,
+  access,
+  onNavigate,
+}: {
+  surface: 'dr' | 'side'
+  locale: Locale
+  access: DocumentsAccess
+  onNavigate: (panel: NavPanel) => void
+}) {
+  const { activePanel } = useShellContext()
+  const { tier } = useAdminTier()
   return (
-    <div className="flex flex-col md:flex-row gap-4">
-      {/* Left Column - Welcome Card (spans full height) */}
-      <div className="w-full md:w-[280px] flex-shrink-0">
-        <WelcomeCard userName={userName} userRole={userRole} />
-      </div>
-
-      {/* Right Column - 2x2 Grid of metric cards */}
-      <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-4 auto-rows-fr">
-        {/* Impact overview — real metrics arrive in a later wave. Until then,
-            show an honest neutral state rather than fabricated totals. */}
-        <div className="bg-[#f8f6f1] rounded-xl p-4 border border-stone-200/50 shadow-sm min-h-[120px] flex flex-col">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-medium text-stone-600">Impact overview</h3>
-            <ExternalLink className="w-4 h-4 text-stone-400" />
-          </div>
-          <p className="text-sm text-stone-500">
-            Community impact metrics are on the way. Explore resources and the
-            community to start making a difference.
+    <div className="flex flex-col gap-1 px-2 py-2">
+      {visibleNavGroups(access).map((group) => (
+        <div key={group.label} role="group" aria-labelledby={`${surface}-${group.label}`} className="pb-1">
+          <p id={`${surface}-${group.label}`} className="px-3 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-stone-600">
+            {shellT(locale, group.label)}
           </p>
-        </div>
-
-        {/* Quick actions — honest navigation affordance, no fabricated stats. */}
-        <div className="bg-[#f8f6f1] rounded-xl p-4 border border-stone-200/50 shadow-sm min-h-[120px] flex flex-col">
-          <h3 className="text-sm font-medium text-stone-600 mb-3">Quick links</h3>
-          <div className="space-y-2 text-sm">
-            <button
-              onClick={() => setActivePanel('map')}
-              className="text-[#4a5d23] hover:text-[#3d4d1c] font-medium"
+          {group.items.map(({ panel, icon: Icon, label }) => {
+            const isActive = activePanel === panel
+            return (
+              <button
+                key={panel}
+                type="button"
+                data-control={`b-${surface}-${panel}`}
+                data-testid={surface === 'side' ? `sidebar-${panel}` : undefined}
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => onNavigate(panel)}
+                className={`flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-start text-sm ${
+                  isActive ? 'bg-lime-100 font-semibold text-[#3d4d1c]' : 'text-stone-800 hover:bg-stone-100'
+                }`}
+              >
+                <Icon aria-hidden="true" className="h-5 w-5 shrink-0" />
+                <span className="min-w-0">{shellT(locale, label)}</span>
+              </button>
+            )
+          })}
+          {group.label === 'groupYours' && tier != null && (
+            <Link
+              href="/moderation"
+              data-control={`b-${surface}-admin`}
+              data-testid={surface === 'side' ? 'sidebar-admin' : undefined}
+              className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-start text-sm font-medium text-[#4a5d23] hover:bg-[#4a5d23]/10"
             >
-              Find resources near you →
-            </button>
-            <button
-              onClick={() => setActivePanel('feed')}
-              className="block text-[#4a5d23] hover:text-[#3d4d1c] font-medium"
-            >
-              Visit the community →
-            </button>
-          </div>
+              <ShieldAlert aria-hidden="true" className="h-5 w-5 shrink-0" />
+              <span className="min-w-0">{shellT(locale, 'admin')}</span>
+            </Link>
+          )}
         </div>
-      </div>
+      ))}
     </div>
   )
 }
 
-// ============================================
-// MOBILE BOTTOM NAV
-// ============================================
-
-// Short labels for mobile bottom nav — explicit map avoids truncation surprises
-// when full labels change (e.g. 'Get Help Finding Resources' → 'Get Help').
-const MOBILE_SHORT_LABELS: Record<string, string> = {
-  'Overview': 'Home',
-  'AI Assistant': 'Assistant',
-  'Resource Map': 'Map',
-  'Browse Programs': 'Programs',
-  'Community & Messages': 'Community',
-  'Documents & Forms': 'Documents',
-  'Get Help Finding Resources': 'Get Help',
-  'Settings': 'Settings',
-}
-
-function MobileBottomNav() {
-  const { activePanel, setActivePanel, userRole } = useShellContext()
-
-  const visibleIcons = SIDEBAR_ICONS.filter(
-    (item) => (!item.roles || item.roles.includes(userRole)) && item.panel
-  ).slice(0, 5)
-
+function Logo({ locale, onHome }: { locale: Locale; onHome: () => void }) {
   return (
-    <nav className="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-sm border-t md:hidden z-50 safe-area-pb">
-      <div className="flex justify-around py-2">
-        {visibleIcons.map(({ panel, icon: Icon, label }) => {
-          const isActive = activePanel === panel
-          const shortLabel = MOBILE_SHORT_LABELS[label] ?? label.split(' ')[0]
-          return (
-            <button
-              key={panel}
-              onClick={() => panel && setActivePanel(panel)}
-              aria-current={isActive ? 'page' : undefined}
-              className={`flex flex-col items-center p-2 min-w-[60px] ${
-                isActive ? 'text-[#4a5d23]' : 'text-stone-600'
-              }`}
-            >
-              <Icon className="w-5 h-5" />
-              <span className="text-[10px] mt-1">{shortLabel}</span>
-            </button>
-          )
-        })}
-      </div>
-    </nav>
+    <button
+      type="button"
+      data-control="b-logo"
+      onClick={onHome}
+      aria-label={`FEED — ${shellT(locale, 'panelOverview')}`}
+      className="flex h-11 items-center gap-2 rounded-lg px-2"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/feed-logo.svg" alt="" className="h-8 w-8" />
+      <span className="font-semibold text-stone-800">FEED</span>
+    </button>
   )
 }
-
-// ============================================
-// MAIN SHELL COMPONENT
-// ============================================
-interface FeedShellProps {
-  children: React.ReactNode
-  isAuthenticated?: boolean
-  /** True when the session is anonymous (guest) — shows a persistent browse-as-guest banner. */
-  isAnonymous?: boolean
-  userName?: string
-  userRole?: UserRole
-  userFocus?: UserFocus[]
-  backgroundImage?: string
-  onSignOut?: () => void
-}
-
 /**
  * Which element scrolls the active view. The Community Feed sub-tab (posts list) scrolls with the
  * whole card: the region grows with its content (min-h-full) and the card scroller pads its end
- * (pb-6), so the last post always clears the card's rounded bottom edge. Every other panel and
+ * (p-4 / lg:p-6), so the last post always clears the card's rounded bottom edge. Every other panel and
  * sub-tab keeps the fixed-height region (h-full) and owns its own inner scroll (chat, map, messages…).
  */
 export function regionScrollsWithCard(panel: PanelType, subtab: unknown): boolean {
@@ -643,22 +385,44 @@ export function paramsOnBaseSwitch(prev: PanelParams): PanelParams {
   return { ...prev, subtab: undefined, businessSubmit: undefined, focus: undefined }
 }
 
+// ============================================
+// MAIN SHELL COMPONENT
+// ============================================
+interface FeedShellProps {
+  children: React.ReactNode
+  isAuthenticated?: boolean
+  /** True when the session is anonymous (guest) — shows a persistent browse-as-guest banner. */
+  isAnonymous?: boolean
+  /** Auth is still settling (page.tsx loading state): account controls wait for it. */
+  authLoading?: boolean
+  /** Who may open the Documents panel, derived by the page from auth on every render. */
+  documentsAccess?: DocumentsAccess
+  userName?: string
+  backgroundImage?: string
+  onSignOut?: () => void
+}
+
 export function FeedShell({
   children,
   isAuthenticated = false,
   isAnonymous = false,
+  authLoading = false,
+  documentsAccess = 'pending',
   userName,
-  userRole: initialRole = 'recipient',
-  userFocus: initialFocus = ['food'],
   backgroundImage = '/images/wheat-field-bg.jpg',
   onSignOut,
 }: FeedShellProps) {
-  const [userRole, setUserRole] = useState<UserRole>(initialRole)
-  const [userFocus, setUserFocus] = useState<UserFocus[]>(initialFocus)
+  const locale = useProfileLocale()
   const [panelParams, setPanelParams] = useState<PanelParams>({})
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const drawerRef = useRef<HTMLDialogElement>(null)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
 
-  // Initialize panel from URL hash (client-side only)
-  const [activePanel, setActivePanelState] = useState<PanelType>('chat')
+  // The panel the viewer asked for (hash, alias, menu, cross-panel intent). What is shown is
+  // effectivePanel(requested, documentsAccess), recomputed on every render from auth state.
+  const [requestedPanel, setActivePanelState] = useState<PanelType>('chat')
+  const activePanel = effectivePanel(requestedPanel, documentsAccess)
+  const documentsHeld = requestedPanel === 'documents' && documentsAccess === 'pending'
 
   // Initialize from hash on mount — resolve aliases so #forms boots into
   // documents panel with subtab='forms'. Reads window.location (browser API,
@@ -672,7 +436,19 @@ export function FeedShell({
     setActivePanelState(resolved.panel)
     setPanelParams((prev) => paramsOnInit(prev, resolved))
     settleFocusHash(resolved)
+    if (resolved.panelKey) logPanelSwitch(resolved.panel, 'deeplink')
   }, [])
+
+  // A Documents request the viewer may not open lands on Home: once access is known to be denied,
+  // the address bar says so too (in place, so Back does not return to the refused link).
+  // The request is then Home, so a later #documents / #forms link is a new request and is refused
+  // the same way.
+  useEffect(() => {
+    if (requestedPanel !== 'documents' || documentsAccess !== 'denied') return
+    window.history.replaceState(window.history.state, '', '#overview')
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setActivePanelState('overview')
+  }, [requestedPanel, documentsAccess])
 
   // Alias-aware setActivePanel.
   // - If called with 'forms' or 'messages', resolves to parent panel + sets
@@ -711,28 +487,60 @@ export function FeedShell({
       setActivePanelState(resolved.panel)
       setPanelParams((prev) => paramsOnHashChange(prev, resolved))
       settleFocusHash(resolved)
+      logPanelSwitch(resolved.panel, 'deeplink')
     }
 
     window.addEventListener('hashchange', handleHashChange)
     return () => window.removeEventListener('hashchange', handleHashChange)
   }, [])
 
+  const openDrawer = () => {
+    const dialog = drawerRef.current
+    if (!dialog || dialog.open) return
+    dialog.showModal()
+    setDrawerOpen(true)
+    logEvent('nav.drawer.open', { width_bucket: widthBucket(window.innerWidth) })
+  }
+  const closeDrawer = () => drawerRef.current?.close()
+  // Tab and Shift+Tab wrap inside the open drawer (showModal() alone lets focus leave for the
+  // browser's own controls).
+  const keepFocusInDrawer = (e: React.KeyboardEvent<HTMLDialogElement>) => {
+    if (e.key !== 'Tab') return
+    const focusables = [...e.currentTarget.querySelectorAll<HTMLElement>('a[href], button:not([disabled])')]
+    if (focusables.length === 0) return
+    const first = focusables[0]
+    const last = focusables[focusables.length - 1]
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault()
+      last.focus()
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault()
+      first.focus()
+    }
+  }
+  // The dialog's close event (×, scrim, Escape, a destination) — focus goes back to ☰.
+  const onDrawerClosed = () => {
+    setDrawerOpen(false)
+    menuButtonRef.current?.focus()
+  }
+  const navigateFrom = (source: 'drawer' | 'side_menu') => (panel: NavPanel) => {
+    setActivePanel(panel)
+    logPanelSwitch(panel, source)
+    if (source === 'drawer') closeDrawer()
+  }
+
   // Memoize context value so consumers only re-render when relevant state changes.
-  // setActivePanel and setPanelParams are stable (useCallback/useState) so this
-  // memo recomputes only on real state transitions.
   const shellValue = useMemo<ShellContextType>(() => ({
     activePanel,
     setActivePanel,
-    userRole,
-    setUserRole,
-    userFocus,
-    setUserFocus,
     panelParams,
     setPanelParams,
-  }), [activePanel, setActivePanel, userRole, setUserRole, userFocus, setUserFocus, panelParams, setPanelParams])
+  }), [activePanel, setActivePanel, panelParams, setPanelParams])
 
   const growsWithCard = regionScrollsWithCard(activePanel, panelParams?.subtab)
   const mapFillsPhone = activePanel === 'map'
+  const account: AccountProps = { isAuthenticated, authLoading, userName, onSignOut }
+  const goHome = () => setActivePanel('overview')
 
   return (
     <ShellContext.Provider value={shellValue}>
@@ -742,79 +550,168 @@ export function FeedShell({
         style={{ backgroundImage: `url(${backgroundImage})` }}
       />
 
-      {/* Main layout container - Two separate floating cards with gap */}
-      <div className="relative min-h-screen flex flex-col p-4 md:p-8 gap-4 md:gap-6 overflow-y-auto">
-        {/* CONTAINER 1: Interactive Content (Header + Sidebar + Content Panel) */}
-        {/* On phones the Resource Map card fills the screen above the fixed bottom nav (dvh tracks the
-            browser toolbars); every other panel, and every panel from md up, keeps the original height. */}
-        <div className={`w-full max-w-7xl mx-auto bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[max(400px,calc(100vh-250px))] ${mapFillsPhone ? 'max-md:h-[calc(100dvh-6rem)]' : ''}`}>
-          {/* Top Navigation - Fixed */}
-          <TopNav isAuthenticated={isAuthenticated} userName={userName} onSignOut={onSignOut} />
+      {/* One card filling the dynamic viewport; safe-area insets are physical (the notch is). */}
+      <div
+        lang={locale}
+        dir={dir(locale)}
+        className="relative flex h-dvh flex-col pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] pt-[max(0.5rem,env(safe-area-inset-top))] lg:p-8"
+      >
+        <div className="mx-auto flex min-h-0 w-full max-w-7xl flex-1 overflow-hidden rounded-2xl bg-white/95 shadow-2xl backdrop-blur-md lg:rounded-3xl">
+          {/* Side menu — lg and up: the drawer's list, always open. */}
+          <nav aria-label={shellT(locale, 'mainMenu')} className="hidden w-64 shrink-0 flex-col border-e border-stone-200/70 bg-white lg:flex">
+            <div className="px-2 pt-3"><Logo locale={locale} onHome={goHome} /></div>
+            {!isAuthenticated && <AccountBlock surface="side" locale={locale} {...account} />}
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              <NavList surface="side" locale={locale} access={documentsAccess} onNavigate={navigateFrom('side_menu')} />
+            </div>
+            {isAuthenticated && <AccountBlock surface="side" locale={locale} {...account} />}
+          </nav>
 
-          {/* Guest banner — persistent for anonymous sessions */}
-          {isAnonymous && (
-            <div
-              className="flex items-center justify-between gap-2 px-4 py-2 bg-amber-50 border-b border-amber-200 text-sm"
-              data-testid="guest-banner"
-            >
-              <span className="text-stone-700 font-medium">
-                Browsing as guest — your info isn&apos;t saved
-              </span>
-              <Link
-                href="/signup"
-                className="flex-shrink-0 text-lime-700 font-semibold underline hover:text-lime-900 text-xs"
-                data-testid="guest-banner-signup-link"
+          <div className="flex min-w-0 flex-1 flex-col">
+            {/* Top bar */}
+            <header className="flex h-14 shrink-0 items-center gap-1 border-b border-stone-200/70 bg-white px-2 lg:h-16 lg:px-6 [@media(max-height:480px)]:h-12">
+              <button
+                ref={menuButtonRef}
+                type="button"
+                data-control="b-menu"
+                aria-label={shellT(locale, 'openMenu')}
+                aria-haspopup="dialog"
+                aria-expanded={drawerOpen}
+                onClick={openDrawer}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-stone-800 hover:bg-stone-100 lg:hidden"
               >
-                Create free account
-              </Link>
-            </div>
-          )}
+                <Menu aria-hidden="true" className="h-6 w-6" />
+              </button>
+              <p className="min-w-0 flex-1 truncate px-1 text-base font-semibold text-stone-800 lg:text-lg">
+                {panelRegionLabel(activePanel, locale)}
+              </p>
+              {activePanel === 'overview' && (
+                <button
+                  type="button"
+                  data-control="b-cta-map"
+                  onClick={() => setActivePanel('map')}
+                  className="hidden h-11 items-center gap-2 rounded-xl bg-[#4a5d23] px-4 text-sm font-semibold text-white hover:bg-[#3d4d1c] lg:inline-flex"
+                >
+                  <Map aria-hidden="true" className="h-5 w-5" />
+                  {shellT(locale, 'findResources')}
+                </button>
+              )}
+              {!authLoading && !isAuthenticated && (
+                <a
+                  href="/login"
+                  data-control="b-top-signin"
+                  className="inline-flex h-11 shrink-0 items-center rounded-xl border border-stone-300 bg-white px-3 text-sm font-semibold text-stone-800 hover:bg-stone-50 lg:hidden"
+                >
+                  {shellT(locale, 'signIn')}
+                </a>
+              )}
+              {!authLoading && isAuthenticated && (
+                <button
+                  type="button"
+                  data-control="b-top-avatar"
+                  aria-label={shellT(locale, 'accountMenu')}
+                  onClick={openDrawer}
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-lime-100 font-semibold text-[#4a5d23] lg:hidden"
+                >
+                  <span aria-hidden="true">{userName?.charAt(0)?.toUpperCase() || '·'}</span>
+                </button>
+              )}
+            </header>
 
-          {/* Main Content Area */}
-          <div className="flex flex-1 overflow-hidden">
-            {/* Left Icon Sidebar - Desktop Only */}
-            <div className="hidden md:flex">
-              <IconSidebar />
-            </div>
+            {/* Guest banner — persistent for anonymous sessions */}
+            {isAnonymous && (
+              <div
+                className="flex flex-wrap items-center justify-between gap-x-2 border-b border-amber-200 bg-amber-50 px-4 text-sm"
+                data-testid="guest-banner"
+              >
+                <span className="py-2 font-medium text-stone-700">{shellT(locale, 'guestBanner')}</span>
+                <Link
+                  href="/signup"
+                  className="inline-flex min-h-11 shrink-0 items-center font-semibold text-lime-800 underline hover:text-lime-900"
+                  data-control="b-guest-signup"
+                  data-testid="guest-banner-signup-link"
+                >
+                  {shellT(locale, 'createAccount')}
+                </Link>
+              </div>
+            )}
 
-            {/* Interactive Content Panel */}
-            <div className={`flex-1 px-6 pt-6 overflow-y-auto ${growsWithCard ? 'pb-6' : 'pb-0'} ${mapFillsPhone ? 'max-md:px-2 max-md:pt-2' : ''}`}>
+            {/* Interactive Content Panel — the only scroller. Phones: one card, no nested padding;
+                the map takes the full width and height. lg: the panel sits in its own inner card. */}
+            <div className={`min-h-0 flex-1 overflow-y-auto p-4 lg:p-6 ${mapFillsPhone ? 'max-lg:p-0' : ''}`}>
               {/* Named region for the active panel. It is also the host PanelErrorBoundary
                   moves focus to after a successful retry when the panel has no h1. */}
               <div
                 role="region"
-                aria-label={panelRegionLabel(activePanel)}
-                className={`bg-[#faf9f6] rounded-2xl border border-stone-200/50 p-6 shadow-sm ${growsWithCard ? 'min-h-full' : 'h-full'} ${mapFillsPhone ? 'max-md:p-2' : ''} flex flex-col`}
+                aria-label={panelRegionLabel(activePanel, locale)}
+                className={`flex flex-col ${growsWithCard ? 'min-h-full' : 'h-full'} lg:rounded-2xl lg:border lg:border-stone-200/50 lg:bg-[#faf9f6] lg:p-6 lg:shadow-sm`}
               >
-                {children}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* CONTAINER 2: Metrics Dashboard (Separate floating card) */}
-        <div className="w-full max-w-7xl mx-auto bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl overflow-hidden">
-          <div className="flex">
-            {/* Left Icon Sidebar continuation - Desktop Only (visual continuity) */}
-            <div className="hidden md:flex w-24 flex-shrink-0 border-r border-stone-200/50 bg-white items-center justify-center py-4">
-              <div className="w-8 h-8 rounded-lg bg-[#4a5d23]/10 flex items-center justify-center">
-                <TrendingUp className="w-4 h-4 text-[#4a5d23]" />
+                {documentsHeld ? (
+                  <div role="status" className="flex h-64 items-center justify-center">
+                    <div aria-hidden="true" className="h-8 w-8 animate-pulse rounded-full bg-[#4a5d23]/20" />
+                    <span className="sr-only">{shellT(locale, 'loading')}</span>
+                  </div>
+                ) : (
+                  children
+                )}
               </div>
             </div>
 
-            {/* Metrics Section */}
-            <div className="flex-1 p-6">
-              <MetricsSection userRole={userRole} userName={userName} />
-            </div>
+            {/* Home's pinned primary action, at the thumb (below lg; lg shows it in the top bar). */}
+            {activePanel === 'overview' && (
+              <div className="shrink-0 border-t border-stone-200/70 bg-white p-2 lg:hidden [@media(max-height:480px)]:p-1">
+                <button
+                  type="button"
+                  data-control="b-cta-map"
+                  onClick={() => setActivePanel('map')}
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#4a5d23] text-base font-semibold text-white hover:bg-[#3d4d1c] [@media(max-height:480px)]:h-11"
+                >
+                  <Map aria-hidden="true" className="h-5 w-5" />
+                  {shellT(locale, 'findResources')}
+                </button>
+              </div>
+            )}
           </div>
         </div>
-
-        {/* Spacer for mobile bottom nav: 5rem plus the home-indicator inset the nav now pads. */}
-        <div aria-hidden="true" className="pt-20 safe-area-pb md:hidden" />
       </div>
 
-      {/* Mobile Bottom Navigation */}
-      <MobileBottomNav />
+      {/* Navigation drawer — a modal dialog from the reading-start edge (below lg). showModal()
+          makes the page behind inert, so focus stays inside; Escape closes it natively. */}
+      <dialog
+        ref={drawerRef}
+        lang={locale}
+        dir={dir(locale)}
+        aria-label={shellT(locale, 'mainMenu')}
+        onClose={onDrawerClosed}
+        onKeyDown={keepFocusInDrawer}
+        className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none bg-transparent p-0 backdrop:bg-transparent"
+      >
+        {/* Always mounted: a closed dialog is display:none, and showModal() then focuses its first control. */}
+        <>
+            <div data-control="b-scrim" aria-hidden="true" onClick={closeDrawer} className="absolute inset-0 bg-stone-900/40" />
+            <nav
+              aria-label={shellT(locale, 'mainMenu')}
+              className="absolute inset-y-0 start-0 flex w-[min(20rem,calc(100vw-3rem))] flex-col overflow-y-auto bg-white pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] shadow-2xl"
+            >
+              <div className="flex items-center justify-between px-2 pt-2">
+                <Logo locale={locale} onHome={() => navigateFrom('drawer')('overview')} />
+                <button
+                  type="button"
+                  data-control="b-close"
+                  aria-label={shellT(locale, 'closeMenu')}
+                  onClick={closeDrawer}
+                  className="flex h-11 w-11 items-center justify-center rounded-lg text-stone-700 hover:bg-stone-100"
+                >
+                  <X aria-hidden="true" className="h-6 w-6" />
+                </button>
+              </div>
+              {/* Visitors meet Sign up / Sign in first; members find their account at the foot. */}
+              {!isAuthenticated && <AccountBlock surface="dr" locale={locale} {...account} />}
+              <NavList surface="dr" locale={locale} access={documentsAccess} onNavigate={navigateFrom('drawer')} />
+              {isAuthenticated && <div className="mt-auto"><AccountBlock surface="dr" locale={locale} {...account} /></div>}
+            </nav>
+        </>
+      </dialog>
     </ShellContext.Provider>
   )
 }

@@ -6226,6 +6226,103 @@ step in that test, and the test fails until the list below is regenerated.
 | `COMMENTS_COUNT.other` | am | {count} comments | {count} አስተያየቶች | 2026-11-15 | machine-drafted, needs native review |
 | `COMMENTS_COUNT.other` | hmn | {count} comments | {count} lus tawm tswv yim | 2026-11-15 | machine-drafted, needs native review |
 
+### `lib/i18n-shell.ts`
+
+| Key | Locale | English | Text | Added | Status |
+|---|---|---|---|---|---|
+| `openMenu` | ht | Open menu | Louvri meni | 2026-11-15 | machine-drafted, needs native review |
+| `closeMenu` | ht | Close menu | Fèmen meni | 2026-11-15 | machine-drafted, needs native review |
+| `mainMenu` | ht | Main menu | Meni prensipal | 2026-11-15 | machine-drafted, needs native review |
+| `groupFindHelp` | ht | Find help | Jwenn èd | 2026-11-15 | machine-drafted, needs native review |
+| `groupCommunity` | ht | Community | Kominote | 2026-11-15 | machine-drafted, needs native review |
+| `groupYours` | ht | Yours | Pa w | 2026-11-15 | machine-drafted, needs native review |
+| `panelOverview` | ht | Home | Akèy | 2026-11-15 | machine-drafted, needs native review |
+| `panelChat` | ht | AI Assistant | Asistan IA | 2026-11-15 | machine-drafted, needs native review |
+| `panelMap` | ht | Resource Map | Kat resous | 2026-11-15 | machine-drafted, needs native review |
+| `panelPrograms` | ht | Browse Programs | Gade pwogram yo | 2026-11-15 | machine-drafted, needs native review |
+| `panelFeed` | ht | Community & Messages | Kominote ak mesaj | 2026-11-15 | machine-drafted, needs native review |
+| `panelDocuments` | ht | Documents & Forms | Dokiman ak fòm | 2026-11-15 | machine-drafted, needs native review |
+| `panelWizard` | ht | Get Help Finding Resources | Èd pou jwenn resous | 2026-11-15 | machine-drafted, needs native review |
+| `panelSettings` | ht | Settings | Paramèt | 2026-11-15 | machine-drafted, needs native review |
+| `admin` | ht | Admin | Administrasyon | 2026-11-15 | machine-drafted, needs native review |
+| `signIn` | ht | Sign in | Konekte | 2026-11-15 | machine-drafted, needs native review |
+| `signUp` | ht | Sign up | Enskri | 2026-11-15 | machine-drafted, needs native review |
+| `signOut` | ht | Sign out | Dekonekte | 2026-11-15 | machine-drafted, needs native review |
+| `accountMenu` | ht | Account and menu | Kont ak meni | 2026-11-15 | machine-drafted, needs native review |
+| `guestBanner` | ht | Browsing as guest — your info isn’t saved | Ou ap navige kòm envite — enfòmasyon w pa anrejistre | 2026-11-15 | machine-drafted, needs native review |
+| `createAccount` | ht | Create free account | Kreye yon kont gratis | 2026-11-15 | machine-drafted, needs native review |
+| `findResources` | ht | Find Resources | Jwenn resous | 2026-11-15 | machine-drafted, needs native review |
+| `loading` | ht | Loading… | Ap chaje… | 2026-11-15 | machine-drafted, needs native review |
+| `openMenu` | so | Open menu | Fur liiska | 2026-11-15 | machine-drafted, needs native review |
+| `closeMenu` | so | Close menu | Xir liiska | 2026-11-15 | machine-drafted, needs native review |
+| `mainMenu` | so | Main menu | Liiska ugu weyn | 2026-11-15 | machine-drafted, needs native review |
+| `groupFindHelp` | so | Find help | Hel caawimaad | 2026-11-15 | machine-drafted, needs native review |
+| `groupCommunity` | so | Community | Bulshada | 2026-11-15 | machine-drafted, needs native review |
+| `groupYours` | so | Yours | Kuwaaga | 2026-11-15 | machine-drafted, needs native review |
+| `panelOverview` | so | Home | Bogga hore | 2026-11-15 | machine-drafted, needs native review |
+| `panelChat` | so | AI Assistant | Kaaliyaha AI | 2026-11-15 | machine-drafted, needs native review |
+| `panelMap` | so | Resource Map | Khariidadda kheyraadka | 2026-11-15 | machine-drafted, needs native review |
+| `panelPrograms` | so | Browse Programs | Daawo barnaamijyada | 2026-11-15 | machine-drafted, needs native review |
+| `panelFeed` | so | Community & Messages | Bulshada iyo fariimaha | 2026-11-15 | machine-drafted, needs native review |
+| `panelDocuments` | so | Documents & Forms | Dukumentiyada iyo foomamka | 2026-11-15 | machine-drafted, needs native review |
+| `panelWizard` | so | Get Help Finding Resources | Caawimaad helitaanka kheyraadka | 2026-11-15 | machine-drafted, needs native review |
+| `panelSettings` | so | Settings | Dejinta | 2026-11-15 | machine-drafted, needs native review |
+| `admin` | so | Admin | Maamulka | 2026-11-15 | machine-drafted, needs native review |
+| `signIn` | so | Sign in | Gal | 2026-11-15 | machine-drafted, needs native review |
+| `signUp` | so | Sign up | Isdiiwaangeli | 2026-11-15 | machine-drafted, needs native review |
+| `signOut` | so | Sign out | Ka bax | 2026-11-15 | machine-drafted, needs native review |
+| `accountMenu` | so | Account and menu | Akoonka iyo liiska | 2026-11-15 | machine-drafted, needs native review |
+| `guestBanner` | so | Browsing as guest — your info isn’t saved | Waxaad u gudbaysaa marti ahaan — macluumaadkaaga lama kaydinayo | 2026-11-15 | machine-drafted, needs native review |
+| `createAccount` | so | Create free account | Samee akoon bilaash ah | 2026-11-15 | machine-drafted, needs native review |
+| `findResources` | so | Find Resources | Raadi kheyraad | 2026-11-15 | machine-drafted, needs native review |
+| `loading` | so | Loading… | Waa la rarayaa… | 2026-11-15 | machine-drafted, needs native review |
+| `openMenu` | am | Open menu | ምናሌ ክፈት | 2026-11-15 | machine-drafted, needs native review |
+| `closeMenu` | am | Close menu | ምናሌ ዝጋ | 2026-11-15 | machine-drafted, needs native review |
+| `mainMenu` | am | Main menu | ዋና ምናሌ | 2026-11-15 | machine-drafted, needs native review |
+| `groupFindHelp` | am | Find help | እርዳታ ያግኙ | 2026-11-15 | machine-drafted, needs native review |
+| `groupCommunity` | am | Community | ማህበረሰብ | 2026-11-15 | machine-drafted, needs native review |
+| `groupYours` | am | Yours | የእርስዎ | 2026-11-15 | machine-drafted, needs native review |
+| `panelOverview` | am | Home | መነሻ | 2026-11-15 | machine-drafted, needs native review |
+| `panelChat` | am | AI Assistant | AI ረዳት | 2026-11-15 | machine-drafted, needs native review |
+| `panelMap` | am | Resource Map | የአገልግሎቶች ካርታ | 2026-11-15 | machine-drafted, needs native review |
+| `panelPrograms` | am | Browse Programs | ፕሮግራሞችን ያስሱ | 2026-11-15 | machine-drafted, needs native review |
+| `panelFeed` | am | Community & Messages | ማህበረሰብ እና መልዕክቶች | 2026-11-15 | machine-drafted, needs native review |
+| `panelDocuments` | am | Documents & Forms | ሰነዶች እና ቅጾች | 2026-11-15 | machine-drafted, needs native review |
+| `panelWizard` | am | Get Help Finding Resources | አገልግሎቶችን ለማግኘት እርዳታ | 2026-11-15 | machine-drafted, needs native review |
+| `panelSettings` | am | Settings | ቅንብሮች | 2026-11-15 | machine-drafted, needs native review |
+| `admin` | am | Admin | አስተዳደር | 2026-11-15 | machine-drafted, needs native review |
+| `signIn` | am | Sign in | ይግቡ | 2026-11-15 | machine-drafted, needs native review |
+| `signUp` | am | Sign up | ይመዝገቡ | 2026-11-15 | machine-drafted, needs native review |
+| `signOut` | am | Sign out | ውጣ | 2026-11-15 | machine-drafted, needs native review |
+| `accountMenu` | am | Account and menu | መለያ እና ምናሌ | 2026-11-15 | machine-drafted, needs native review |
+| `guestBanner` | am | Browsing as guest — your info isn’t saved | እንደ እንግዳ እያሰሱ ነው — መረጃዎ አይቀመጥም | 2026-11-15 | machine-drafted, needs native review |
+| `createAccount` | am | Create free account | ነፃ መለያ ይፍጠሩ | 2026-11-15 | machine-drafted, needs native review |
+| `findResources` | am | Find Resources | አገልግሎቶችን ያግኙ | 2026-11-15 | machine-drafted, needs native review |
+| `loading` | am | Loading… | በመጫን ላይ… | 2026-11-15 | machine-drafted, needs native review |
+| `openMenu` | hmn | Open menu | Qhib cov ntawv qhia | 2026-11-15 | machine-drafted, needs native review |
+| `closeMenu` | hmn | Close menu | Kaw cov ntawv qhia | 2026-11-15 | machine-drafted, needs native review |
+| `mainMenu` | hmn | Main menu | Cov ntawv qhia tseem ceeb | 2026-11-15 | machine-drafted, needs native review |
+| `groupFindHelp` | hmn | Find help | Nrhiav kev pab | 2026-11-15 | machine-drafted, needs native review |
+| `groupCommunity` | hmn | Community | Zej zog | 2026-11-15 | machine-drafted, needs native review |
+| `groupYours` | hmn | Yours | Koj li | 2026-11-15 | machine-drafted, needs native review |
+| `panelOverview` | hmn | Home | Tsev | 2026-11-15 | machine-drafted, needs native review |
+| `panelChat` | hmn | AI Assistant | AI pab | 2026-11-15 | machine-drafted, needs native review |
+| `panelMap` | hmn | Resource Map | Daim ntawv qhia chaw pab | 2026-11-15 | machine-drafted, needs native review |
+| `panelPrograms` | hmn | Browse Programs | Saib cov kev pab cuam | 2026-11-15 | machine-drafted, needs native review |
+| `panelFeed` | hmn | Community & Messages | Zej zog thiab cov lus | 2026-11-15 | machine-drafted, needs native review |
+| `panelDocuments` | hmn | Documents & Forms | Cov ntaub ntawv thiab cov foos | 2026-11-15 | machine-drafted, needs native review |
+| `panelWizard` | hmn | Get Help Finding Resources | Kev pab nrhiav chaw pab | 2026-11-15 | machine-drafted, needs native review |
+| `panelSettings` | hmn | Settings | Kev teeb tsa | 2026-11-15 | machine-drafted, needs native review |
+| `admin` | hmn | Admin | Tus thawj saib | 2026-11-15 | machine-drafted, needs native review |
+| `signIn` | hmn | Sign in | Nkag mus | 2026-11-15 | machine-drafted, needs native review |
+| `signUp` | hmn | Sign up | Sau npe | 2026-11-15 | machine-drafted, needs native review |
+| `signOut` | hmn | Sign out | Tawm | 2026-11-15 | machine-drafted, needs native review |
+| `accountMenu` | hmn | Account and menu | Tus account thiab cov ntawv qhia | 2026-11-15 | machine-drafted, needs native review |
+| `guestBanner` | hmn | Browsing as guest — your info isn’t saved | Koj saib ua qhua — koj cov ntaub ntawv tsis raug khaws | 2026-11-15 | machine-drafted, needs native review |
+| `createAccount` | hmn | Create free account | Tsim ib tus account dawb | 2026-11-15 | machine-drafted, needs native review |
+| `findResources` | hmn | Find Resources | Nrhiav chaw pab | 2026-11-15 | machine-drafted, needs native review |
+| `loading` | hmn | Loading… | Tab tom thauj… | 2026-11-15 | machine-drafted, needs native review |
+
 ### `lib/i18n-us-states.ts`
 
 | Key | Locale | English | Text | Added | Status |

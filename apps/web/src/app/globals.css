@@ -1,17 +1,5 @@
 @import "tailwindcss";
 
-/* Pads an element's bottom by the device home-indicator inset (iOS, viewportFit: 'cover').
-   Resolves to 0px where there is no inset. Used by the fixed mobile bottom nav and its spacer. */
-@utility safe-area-pb {
-  padding-bottom: env(safe-area-inset-bottom);
-}
-
-/* Below md the bottom nav is fixed over the page: keep focused controls scrolled clear of it. */
-@media (width < 48rem) {
-  html {
-    scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom));
-  }
-}
 
 /* Map popup close controls get a 44x44 touch area at every width (WCAG 2.5.5). The popup dialog's
    own Close button keeps its 24px look; a transparent hit area extends 10px on each side. Mapbox's
