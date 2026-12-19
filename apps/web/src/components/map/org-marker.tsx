@@ -10,13 +10,13 @@
 // and the Building2 icon (vs the business Leaf) reads as its own layer.
 
 import { useCallback } from 'react'
-import { Marker, Popup } from 'react-map-gl/mapbox'
+import { Marker } from 'react-map-gl/mapbox'
 import { MapPin, Building2, ExternalLink } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ORG_TYPE_LABELS, isNonBusinessOrgType } from '@/lib/org-vocab'
 import type { MappableOrg } from '@/hooks/use-viewport-organizations'
 import { ORG_MARKER_HEX } from '@/lib/map-marker-colors'
-import { MARKER_BUTTON_FOCUS, MarkerPopupDialog, markerA11yRef, useMarkerPopup } from './marker-popup'
+import { MARKER_BUTTON_FOCUS, MarkerPopupDialog, MarkerPopupSurface, markerA11yRef, useMarkerPopup } from './marker-popup'
 import { ClientAdminEditLink } from '@/components/admin/client-admin-edit-link'
 import { dir, type Locale } from '@/lib/i18n'
 
@@ -65,7 +65,7 @@ export function OrgMarker({ organization, focused, locale = 'en' }: OrgMarkerPro
       </Marker>
 
       {showPopup && (
-        <Popup
+        <MarkerPopupSurface
           longitude={organization.lng}
           latitude={organization.lat}
           anchor="bottom"
@@ -118,7 +118,7 @@ export function OrgMarker({ organization, focused, locale = 'en' }: OrgMarkerPro
             </CardContent>
           </Card>
           </MarkerPopupDialog>
-        </Popup>
+        </MarkerPopupSurface>
       )}
     </>
   )

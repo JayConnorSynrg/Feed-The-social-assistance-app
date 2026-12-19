@@ -9,12 +9,12 @@
 // volunteer-amber, SNAP-green and safety-red so the layer reads as its own thing.
 
 import { useCallback } from 'react'
-import { Marker, Popup } from 'react-map-gl/mapbox'
+import { Marker } from 'react-map-gl/mapbox'
 import { MapPin, Leaf, ExternalLink } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import type { MappableBusiness } from '@/hooks/use-viewport-businesses'
 import { BUSINESS_MARKER_HEX } from '@/lib/map-marker-colors'
-import { MARKER_BUTTON_FOCUS, MarkerPopupDialog, markerA11yRef, useMarkerPopup } from './marker-popup'
+import { MARKER_BUTTON_FOCUS, MarkerPopupDialog, MarkerPopupSurface, markerA11yRef, useMarkerPopup } from './marker-popup'
 import { ClientAdminEditLink } from '@/components/admin/client-admin-edit-link'
 import { dir, type Locale } from '@/lib/i18n'
 
@@ -58,7 +58,7 @@ export function BusinessMarker({ business, focused, locale = 'en' }: BusinessMar
       </Marker>
 
       {showPopup && (
-        <Popup
+        <MarkerPopupSurface
           longitude={business.lng}
           latitude={business.lat}
           anchor="bottom"
@@ -111,7 +111,7 @@ export function BusinessMarker({ business, focused, locale = 'en' }: BusinessMar
             </CardContent>
           </Card>
           </MarkerPopupDialog>
-        </Popup>
+        </MarkerPopupSurface>
       )}
     </>
   )

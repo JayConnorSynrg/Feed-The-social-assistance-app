@@ -5,7 +5,10 @@
 // Live shapes (read 2026-12-19): {monday..sunday: "8:00 AM - 5:00 PM" | "Closed" | "24 hours"},
 // {raw: "Mo-Th 05:00-20:00; Fr-Sa 05:00-21:00"} (OSM opening_hours) and {weekly_hours: "3120"}.
 // weekly_hours is a total, not a schedule, so it (and anything unreadable) gives null: no hours
-// block and no Open/Closed badge.
+// block and no Open/Closed badge. Despite its key, weekly_hours holds the IMLS Public Libraries
+// Survey outlet HOURS field — public-service hours per YEAR (supabase/functions/imls-sync/index.ts
+// copies the outlet CSV's HOURS column; 1508 is about 29 a week). approxWeeklyHours turns it into
+// a rounded weekly figure for an "About N hours a week" line, never a schedule.
 
 /** 0 = Monday … 6 = Sunday. A day is closed, open all day, a list of [open, close) minute ranges, or unknown. */
 export type DayHours = 'closed' | 'all_day' | Array<[number, number]> | null
@@ -115,4 +118,15 @@ export function formatMinute(minute: number, locale: string): string {
 export function weekdayName(index: number, locale: string): string {
   // 2024-01-01 was a Monday.
   return new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, 1 + index)))
+}
+
+/** IMLS annual public-service hours ({weekly_hours: "1508"}) → about how many hours a week (rounded),
+ *  or null when absent, non-numeric, the survey's negative missing-value codes, or outside 1..168. */
+export function approxWeeklyHours(hours: unknown): number | null {
+  if (!hours || typeof hours !== 'object') return null
+  const raw = (hours as { weekly_hours?: unknown }).weekly_hours
+  const annual = typeof raw === 'number' ? raw : typeof raw === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(raw) ? Number(raw) : NaN
+  if (!Number.isFinite(annual) || annual <= 0) return null
+  const weekly = Math.round(annual / 52)
+  return weekly >= 1 && weekly <= 168 ? weekly : null
 }

@@ -51,6 +51,7 @@ import { VolunteerResourceFAB } from '@/components/volunteer/volunteer-resource-
 import { SafetyAlertMarker } from '@/components/map/safety-alert-marker'
 import { StagingAlertPin } from '@/components/map'
 import { HazardBubbleMenu } from '@/components/map/hazard-bubble-menu'
+import { MarkerDetailHostContext, type MarkerDetailHost } from '@/components/map/marker-popup'
 import { useSafetyAlerts } from '@/hooks/use-safety-alerts'
 import { logger, logEvent } from '@/lib/logger'
 import { createClient } from '@/lib/supabase/client'
@@ -60,7 +61,7 @@ import { ClientAdminEditLink } from '@/components/admin/client-admin-edit-link'
 import { mapMemberT } from '@/lib/i18n-map-member'
 import { BottomSheet } from '@/components/ui/bottom-sheet'
 import type { SheetSnap } from '@/lib/sheet-state'
-import { parseHours, openStatus, mondayIndex, formatMinute, weekdayName, type DayHours } from '@/lib/resource-hours'
+import { parseHours, approxWeeklyHours, openStatus, mondayIndex, formatMinute, weekdayName, type DayHours } from '@/lib/resource-hours'
 import { resourceCategoryLabel } from '@/lib/i18n-resource-categories'
 import { useNearestResources } from '@/hooks/use-nearest-resources'
 import {
@@ -250,7 +251,17 @@ function ResourceListItem({ resource, isSelected, onClick, locale }: ResourceLis
 // ============================================
 export function HoursTable({ hours, locale, now = new Date() }: { hours: unknown; locale: Locale; now?: Date }) {
   const week = parseHours(hours)
-  if (!week) return null
+  if (!week) {
+    // IMLS libraries carry only an annual total: a rough weekly figure, never a schedule or "Closed".
+    const perWeek = approxWeeklyHours(hours)
+    if (perWeek === null) return null
+    return (
+      <p data-testid="resource-hours-approx" className="flex items-center gap-2 p-3 bg-muted/50 rounded-lg text-sm text-stone-800">
+        <Clock className="w-4 h-4 shrink-0 text-stone-600" aria-hidden />
+        {mapMemberT(locale, 'hoursPerWeek').replace('{n}', perWeek.toLocaleString(locale))}
+      </p>
+    )
+  }
   const today = mondayIndex(now)
   const status = openStatus(week, now)
   const cell = (d: DayHours) =>
@@ -402,7 +413,7 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
   const detailsOpenerRef = useRef<{ source: 'marker' | 'list' | 'deeplink'; id: string } | null>(null)
   const [sheetSnap, setSheetSnap] = useState<SheetSnap>('peek')
   // A town/ZIP the viewer typed when location is off or denied (centre of the map and the list).
-  const [chosenPlace, setChosenPlace] = useState<{ lng: number; lat: number } | null>(null)
+  const [chosenPlace, setChosenPlace] = useState<{ lng: number; lat: number; name: string } | null>(null)
   const [placeQuery, setPlaceQuery] = useState('')
   const [placeStatus, setPlaceStatus] = useState<'idle' | 'busy' | 'not_found'>('idle')
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
@@ -425,6 +436,22 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
   // Allows the GPS effect (Priority 2) to override the profile center on first GPS fix,
   // while still blocking a second GPS application once geolocation has been applied.
   const [hasProfileCentered, setHasProfileCentered] = useState(false)
+  // Business, organization, SNAP and safety-alert details open in the same sheet / side panel as
+  // resource details (marker-popup.tsx MarkerDetailHostContext): one open key, one slot element.
+  const [markerDetailKey, setMarkerDetailKey] = useState<string | null>(null)
+  const markerDetailKeyRef = useRef<string | null>(null)
+  const [detailSlot, setDetailSlot] = useState<HTMLElement | null>(null)
+  const setMarkerDetail = useCallback((update: (current: string | null) => string | null) => {
+    const next = update(markerDetailKeyRef.current)
+    if (next === markerDetailKeyRef.current) return
+    markerDetailKeyRef.current = next
+    setMarkerDetailKey(next)
+    if (next) {
+      setSelectedResource(null)
+      setSheetSnap((s) => (s === 'peek' ? 'half' : s))
+    }
+  }, [])
+  const clearMarkerDetail = useCallback(() => setMarkerDetail(() => null), [setMarkerDetail])
   // Controls the VolunteerResourceFAB category-picker externally from the HazardBubbleMenu
   const [volunteerFabOpen, setVolunteerFabOpen] = useState(false)
   // Controls the HazardBubbleMenu externally (e.g. cross-panel Safety Warning nav)
@@ -459,9 +486,12 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
     setPanelParams((prev) => ({ ...prev, errorContext: ctx }))
   }, [setActivePanel, setPanelParams])
 
+  // "Browse the map" without a place (see needsPlace); a followed #map?focus= link browses straight to its pin.
+  const [browseMap, setBrowseMap] = useState(() => Boolean(panelParams?.focus))
   // One-shot: open hazard menu when panelParams.openSafetyReport is set (cross-panel nav)
   useEffect(() => {
     if (!panelParams?.openSafetyReport) return
+    setBrowseMap(true)
     setHazardMenuOpen(true)
     setPanelParams((prev) => ({ ...prev, openSafetyReport: undefined }))
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -903,6 +933,7 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
   )
 
   const handleResourceSelect = useCallback((resource: MapResource, source: 'marker' | 'list') => {
+    clearMarkerDetail()
     setSelectedResource(resource)
     detailsOpenerRef.current = { source, id: resource.id }
     logEvent('map.resource.open', { source, width_bucket: widthBucket(window.innerWidth) })
@@ -916,7 +947,7 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
         zoom: 14,
       })
     }
-  }, [])
+  }, [clearMarkerDetail])
 
   const handleClusterClick = useCallback(
     (clusterId: number, longitude: number, latitude: number) => {
@@ -946,10 +977,11 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
   const changeViewMode = useCallback(
     (to: 'map' | 'list') => {
       if (to === viewMode) return
+      clearMarkerDetail()
       setViewMode(to)
       logEvent('map.view_mode.change', { to, width_bucket: widthBucket(window.innerWidth) })
     },
-    [viewMode]
+    [viewMode, clearMarkerDetail]
   )
 
   // Map/List tabs (APG tabs, automatic activation): an arrow key selects the other tab and moves
@@ -1006,6 +1038,7 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
       if (!q) return
       setPlaceStatus('busy')
       let found: [number, number] | null = null
+      let name = q
       try {
         const res = await fetch(
           `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(q)}.json?access_token=${process.env.NEXT_PUBLIC_MAPBOX_TOKEN}&country=us&types=postcode,place,locality&limit=1`,
@@ -1013,13 +1046,14 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
         )
         const data = await res.json()
         found = (data.features?.[0]?.center as [number, number] | undefined) ?? null
+        if (typeof data.features?.[0]?.text === 'string') name = data.features[0].text
       } catch {
         found = null
       }
       logEvent('map.location.resolve', { outcome: found ? 'place_chosen' : 'place_not_found', width_bucket: widthBucket(window.innerWidth) })
       if (!found) return setPlaceStatus('not_found')
       setPlaceStatus('idle')
-      setChosenPlace({ lng: found[0], lat: found[1] })
+      setChosenPlace({ lng: found[0], lat: found[1], name })
       setUserHasMovedMap(true)
       setViewState({ longitude: found[0], latitude: found[1], zoom: 12 })
       mapViewRef.current?.flyTo({ center: found, zoom: 12, duration: 1000 })
@@ -1036,6 +1070,18 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
         : sortedResources
     return selectedCategory ? base.filter((r) => r.category === selectedCategory) : base
   }, [isSearchActive, listOrigin, nearest.rows, sortedResources, selectedCategory])
+  // Before a place is known the map is covered by "choose a place" (it would otherwise sit on the
+  // US centroid) until GPS, the profile location, a typed town/ZIP, a search or "Browse the map"
+  // gives it one; a followed #map?focus= link browses straight to its pin.
+  const needsPlace = !listOrigin && !browseMap && !isSearchActive && !panelParams?.focus && !focusedPin
+  // What the list order is measured from — always stated in the count line.
+  const listOrder: 'countSearch' | 'countNearPlace' | 'countNearYou' | 'countMapArea' = isSearchActive
+    ? 'countSearch'
+    : chosenPlace
+      ? 'countNearPlace'
+      : listOrigin
+        ? 'countNearYou'
+        : 'countMapArea'
   const listLoading = isSearchActive ? searchLoading : listOrigin ? nearest.loading : resourcesLoading
   const listError = isSearchActive ? searchError : listOrigin ? nearest.error : resourcesError
 
@@ -1059,6 +1105,20 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
   const handleMessage = useCallback(() => {
     setActivePanel('messages')
   }, [setActivePanel])
+
+  const markerDetailHost = useMemo<MarkerDetailHost>(
+    () => ({ activeKey: markerDetailKey, setActive: setMarkerDetail, slot: detailSlot }),
+    [markerDetailKey, setMarkerDetail, detailSlot]
+  )
+  // The one element marker details portal into (in the sheet on phones, the side panel at md+).
+  const markerSlot = (
+    <div
+      ref={setDetailSlot}
+      hidden={!markerDetailKey}
+      data-testid="map-marker-detail-slot"
+      className="text-stone-900 [&_button]:min-h-11 [&_[role=combobox]]:min-h-11 [&_[role=dialog]]:pr-12 [&_[data-control=marker-detail-close]]:h-11 [&_[data-control=marker-detail-close]]:w-11"
+    />
+  )
 
   const detailContent = !selectedResource ? null : selectedResource.is_volunteer_resource ? (
     <VolunteerResourceDetail resource={selectedResource} onClose={closeDetails} onNavigateToMessages={handleMessage} />
@@ -1115,7 +1175,7 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
   const listBody = (
     <div className="space-y-1" data-testid="map-resource-list-rows">
       {(!listOrigin || geoError) && !isSearchActive && placeEntry}
-      {listRows.map((resource) => (
+      {!needsPlace && listRows.map((resource) => (
         <ResourceListItem
           key={resource.id}
           resource={resource}
@@ -1124,13 +1184,13 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
           onClick={() => handleResourceSelect(resource, 'list')}
         />
       ))}
-      {listLoading && (
+      {!needsPlace && listLoading && (
         <div className="text-center py-6 text-stone-600" role="status">
           <Loader2 className="w-6 h-6 mx-auto mb-2 animate-spin" />
           <p className="text-sm">{t('loading')}</p>
         </div>
       )}
-      {!listLoading && listError && (
+      {!needsPlace && !listLoading && listError && (
         <div data-testid="map-resource-error" className="text-center py-6 text-stone-700 px-2 space-y-2">
           <p className="text-sm">{t('loadError')}</p>
           {listOrigin && !isSearchActive && (
@@ -1148,7 +1208,8 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
           </button>
         </div>
       )}
-      {!listLoading && !listError && listRows.length === 0 && (listOrigin || isSearchActive) && (
+      {!needsPlace && !listLoading && !listError && listRows.length === 0 && (
+
         <p data-testid="map-empty" className="text-center py-6 text-sm text-stone-700">
           {isSearchActive ? <>&ldquo;{trimmedSearchQuery}&rdquo; — </> : null}
           {t('empty')}
@@ -1157,9 +1218,9 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
     </div>
   )
 
-  const countLine = !listOrigin && !isSearchActive ? null : (
-    <p className="px-4 pb-2 text-sm font-medium text-stone-800" data-testid="map-sheet-count">
-      {t('nearbyCount').replace('{n}', String(listRows.length))}
+  const countLine = needsPlace ? null : (
+    <p className="px-4 pb-2 text-sm font-medium text-stone-800" data-testid="map-sheet-count" data-order={listOrder}>
+      {t(listOrder).replace('{n}', String(listRows.length)).replace('{place}', chosenPlace?.name ?? '')}
     </p>
   )
 
@@ -1253,12 +1314,14 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
 
       {/* Map view: the map fills the slot; phones get the bottom sheet, md+ a start-side panel. */}
       <div className={`min-h-0 flex-1 flex gap-3 ${viewMode === 'list' ? 'hidden' : ''}`}>
-        {!isPhone && viewMode === 'map' && (
+        {!isPhone && viewMode === 'map' && !needsPlace && (
           <aside aria-label={t('sheetLabel')} data-testid="map-side-panel" className="w-72 lg:w-80 shrink-0 overflow-y-auto rounded-xl bg-[#faf9f6] p-2">
-            {selectedResource ? detailContent : <>{countLine}{listBody}</>}
+            {markerSlot}
+            {markerDetailKey ? null : selectedResource ? detailContent : <>{countLine}{listBody}</>}
           </aside>
         )}
-        <div id="map-view-panel" role="tabpanel" aria-labelledby="map-tab-map" className="relative flex-1 min-w-0 rounded-xl overflow-hidden">
+        <div id="map-view-panel" role="tabpanel" aria-labelledby="map-tab-map" className="relative flex-1 min-w-0 rounded-xl overflow-clip">
+          <MarkerDetailHostContext.Provider value={markerDetailHost}>
           <MapView
             ref={mapViewRef}
             initialViewState={viewState}
@@ -1347,6 +1410,23 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
               />
             )}
           </MapView>
+          </MarkerDetailHostContext.Provider>
+          {needsPlace && (
+            <div data-testid="map-place-gate" className="absolute inset-0 z-40 overflow-y-auto bg-[#faf9f6] p-4">
+              <div className="mx-auto w-full max-w-sm space-y-3 pt-4">
+                {authLoading ? (
+                  <Loader2 className="mx-auto w-6 h-6 animate-spin text-stone-600" aria-label={t('loading')} />
+                ) : (
+                  <>
+                    {placeEntry}
+                    <Button variant="outline" className="w-full min-h-11" data-control="browse-map" onClick={() => setBrowseMap(true)}>
+                      {t('browseMap')}
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
           {/* Deep-link miss: always mounted so the line is announced politely when it appears. */}
           <p
             role="status"
@@ -1394,15 +1474,16 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
             {/* VolunteerResourceFAB kept for providers — controlled via volunteerFabOpen */}
             <VolunteerResourceFAB externalOpen={volunteerFabOpen} onExternalOpenChange={setVolunteerFabOpen} />
           </div>
-          {isPhone && (
+          {isPhone && !needsPlace && (
             <BottomSheet
               snap={sheetSnap}
               onSnapChange={changeSheet}
               label={t('sheetLabel')}
               handleLabel={t('sheetHandle')}
-              header={selectedResource ? null : countLine}
+              header={selectedResource || markerDetailKey ? null : countLine}
             >
-              {selectedResource ? detailContent : listBody}
+              {markerSlot}
+              {markerDetailKey ? null : selectedResource ? detailContent : listBody}
             </BottomSheet>
           )}
         </div>

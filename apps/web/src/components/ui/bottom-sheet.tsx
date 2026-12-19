@@ -142,8 +142,10 @@ export function BottomSheet({ snap, onSnapChange, label, handleLabel, header, ch
       <div
         ref={scrollRef}
         data-testid="map-sheet-scroll"
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-[max(1rem,env(safe-area-inset-bottom))]"
-        style={{ touchAction: 'pan-y' }}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3"
+        // The part of the sheet below the screen at peek/half is padding, so the end of the list or
+        // details can still scroll into the visible part without expanding the sheet.
+        style={{ touchAction: 'pan-y', paddingBottom: `calc(max(1rem, env(safe-area-inset-bottom)) + ${height ? offset(snap) : 0}px)` }}
       >
         {children}
       </div>

@@ -73,7 +73,8 @@ describe('the four markers share one popup behaviour', () => {
     const button = openingTag(m, 'button')
     expect(button).toMatch(/^<button type="button" ref=\{triggerRef\}/)
     expect(button).toMatch(/aria-haspopup="dialog" aria-expanded=\{(detailsInSheet \? sheetOpen : )?showPopup\}/)
-    const popup = openingTag(m, 'Popup')
+    // Member map: MarkerPopupSurface (a Popup, or the sheet/side-panel slot inside a detail host).
+    const popup = openingTag(m, m.includes('<MarkerPopupSurface') ? 'MarkerPopupSurface' : 'Popup')
     expect(popup).toContain('onClose={closePopup}')
     expect(popup).toContain('onOpen={onPopupOpen}')
     expect(popup).toContain('focusAfterOpen={false}')

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { openStatus, parseHours } from './resource-hours'
+import { approxWeeklyHours, openStatus, parseHours } from './resource-hours'
 
 // Live shapes read 2026-12-19 (resources.hours_of_operation).
 const DAY_MAP = {
@@ -46,5 +46,15 @@ describe('openStatus', () => {
     const night = parseHours({ raw: 'Fr 20:00-02:00' })
     expect(openStatus(night, at(5, 1))).toBe('open')
     expect(openStatus(night, at(5, 3))).toBe('closed')
+  })
+
+  it('reads IMLS weekly_hours as annual hours and gives a rounded weekly figure, or nothing', () => {
+    expect(approxWeeklyHours({ weekly_hours: '1508' })).toBe(29)
+    expect(approxWeeklyHours({ weekly_hours: '3120' })).toBe(60)
+    expect(approxWeeklyHours({ weekly_hours: '-1' })).toBeNull()
+    expect(approxWeeklyHours({ weekly_hours: 'n/a' })).toBeNull()
+    expect(approxWeeklyHours({ weekly_hours: '20' })).toBeNull()
+    expect(approxWeeklyHours({ monday: '9:00 AM - 5:00 PM' })).toBeNull()
+    expect(approxWeeklyHours(null)).toBeNull()
   })
 })

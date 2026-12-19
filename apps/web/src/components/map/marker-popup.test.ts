@@ -14,6 +14,7 @@ import {
   focusPopupOnOpen,
   isInsidePopup,
   markerA11yRef,
+  nextActiveKey,
   popupFocusTarget,
   popupKeyAction,
 } from './marker-popup'
@@ -103,5 +104,14 @@ describe('popup keys and close', () => {
     expect(isInsidePopup({ closest: (sel: string) => (sel === '.mapboxgl-popup' ? {} : null) })).toBe(true)
     expect(isInsidePopup({ closest: () => null })).toBe(false)
     expect(isInsidePopup(null)).toBe(false)
+  })
+})
+
+describe('nextActiveKey (one marker detail open at a time on the member map)', () => {
+  it('opening a marker replaces whatever was open; closing releases only its own key', () => {
+    expect(nextActiveKey(null, 'a', true)).toBe('a')
+    expect(nextActiveKey('b', 'a', true)).toBe('a')
+    expect(nextActiveKey('a', 'a', false)).toBeNull()
+    expect(nextActiveKey('b', 'a', false)).toBe('b')
   })
 })
