@@ -92,6 +92,8 @@ async function expectModalSheet(page: Page, name: string) {
   const sheet = page.getByTestId('map-resource-sheet')
   await expect(page.getByRole('dialog', { name, exact: true })).toHaveCount(1)
   await expect(sheet).toHaveAttribute('role', 'dialog')
+  // Modal: Radix hides the rest of the page from the accessibility tree while the sheet is open.
+  await expect(page.getByRole('tab', { name: 'List view' })).toHaveCount(0)
   await expect.poll(() => holdsFocus(sheet)).toBe(true)
   for (let i = 0; i < 12; i++) {
     await page.keyboard.press('Tab')
