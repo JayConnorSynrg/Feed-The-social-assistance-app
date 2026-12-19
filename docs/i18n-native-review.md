@@ -6475,7 +6475,7 @@ and hmn need native-speaker review", or `// TODO: native-speaker review` beside 
 | `lib/i18n-resource-categories.ts` | 25 | yes |
 | `lib/i18n-event-forms.ts` | 201 | yes |
 | `lib/i18n-event-member.ts` | 33 | yes |
-| `lib/i18n-map-member.ts` | 1 | yes |
+| `lib/i18n-map-member.ts` | 2 | yes |
 | `lib/i18n-admin-nav.ts` | 17 | no |
 | `lib/i18n-admin-focus.ts` | 2 | yes |
 | `lib/i18n-org-forms.ts` | 203 | yes |

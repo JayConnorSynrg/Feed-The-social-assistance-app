@@ -9,8 +9,16 @@
  *   I2 the toggle shows exactly what is pressed (map or list on phones).
  *   I3 marker / list row / #map?focus= deep link open details once, inside the viewport, closable by a
  *      >=44px control, and closing returns to the same view.
- *   I4 a map popup's Close control hit-tests across a 44x44 square.
+ *   I4 a map popup's Close control hit-tests across a 44x44 square, and that square covers no text
+ *      or control of the popup.
  *   I7 no horizontal page overflow.
+ *   A1 the phone details sheet is a modal dialog named after the resource: focus moves in on open,
+ *      Tab stays inside, Escape closes, focus returns to the marker or list row that opened it.
+ *   A3 a phone marker's aria-expanded follows the sheet for that resource; no Mapbox popup mounts.
+ *   A4 an arrow key on the Map/List tabs selects the other tab and moves focus to it.
+ *   A5 each tab's aria-controls names the tabpanel shown for it.
+ *   A6 the Map/List tabs are at least 44x44 on phones.
+ *   P2 the map telemetry rows carry exactly their registered context keys.
  *
  * Read-only: every non-GET is aborted except the map's STABLE in-bounds read RPCs, and
  * /api/client-log is answered locally (its bodies are recorded to check the telemetry events).
@@ -18,14 +26,20 @@
  * Run: npx playwright test apps/web/e2e/map-mobile-usable.spec.ts --workers=1 (root config)
  */
 import { test, expect, type Page, type Locator } from '@playwright/test'
+import { EVENT_REGISTRY } from '../src/lib/event-registry'
 
 const READ_RPCS =
   /\/rest\/v1\/rpc\/(resources_in_bounds|businesses_in_bounds|organizations_in_bounds|snap_retailers_in_bounds|safety_alerts_in_view|search_resources)\b/
 
 type LogRow = { event: string; context?: Record<string, unknown> }
 
+// P2: every captured row of the map's own phone events carries exactly its registered keys.
+const MAP_EVENTS = ['map.resource.open', 'map.view_mode.change']
+let capturedLogs: LogRow[] = []
+
 async function guard(page: Page): Promise<{ logs: LogRow[]; resourceIds: string[] }> {
   const logs: LogRow[] = []
+  capturedLogs = logs
   const resourceIds: string[] = []
   await page.route('**/*', async (route) => {
     const req = route.request()
@@ -64,7 +78,27 @@ async function guard(page: Page): Promise<{ logs: LogRow[]; resourceIds: string[
 
 test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' })
+  for (const row of capturedLogs.filter((l) => MAP_EVENTS.includes(l.event))) {
+    expect(Object.keys(row.context ?? {}).sort(), row.event).toEqual([...EVENT_REGISTRY[row.event]].sort())
+  }
+  capturedLogs = []
 })
+
+/** Whether focus is inside the element. */
+const holdsFocus = (el: Locator) => el.evaluate((node) => node.contains(document.activeElement))
+
+/** A1: the sheet is the named modal dialog, focus is inside it, and Tab cannot leave it. */
+async function expectModalSheet(page: Page, name: string) {
+  const sheet = page.getByTestId('map-resource-sheet')
+  await expect(page.getByRole('dialog', { name, exact: true })).toHaveCount(1)
+  await expect(sheet).toHaveAttribute('role', 'dialog')
+  await expect.poll(() => holdsFocus(sheet)).toBe(true)
+  for (let i = 0; i < 12; i++) {
+    await page.keyboard.press('Tab')
+    expect(await holdsFocus(sheet), `Tab ${i + 1} left the sheet`).toBe(true)
+  }
+  return sheet
+}
 
 const opens = (logs: LogRow[]) => logs.filter((l) => l.event === 'map.resource.open')
 
@@ -204,6 +238,21 @@ for (const viewport of PHONES) {
       await tappableResourceMarker(page)
       await expectNoHorizontalOverflow(page)
 
+      // A6: the tabs are full touch targets on phones.
+      await expectTouchTarget(mapTab)
+      await expectTouchTarget(listTab)
+      // A5: each tab controls the panel that its selection shows.
+      for (const [tab, panelId] of [
+        [mapTab, 'map-view-panel'],
+        [listTab, 'map-list-panel'],
+      ] as const) {
+        await expect(tab).toHaveAttribute('aria-controls', panelId)
+        const controlled = page.locator(`#${panelId}`)
+        await expect(controlled).toHaveAttribute('role', 'tabpanel')
+        await expect(controlled).toHaveAttribute('aria-labelledby', (await tab.getAttribute('id'))!)
+      }
+      await expect(page.locator('#map-view-panel')).toBeVisible()
+
       // I2: List view shows the list only; Map view brings the map back.
       await listTab.tap()
       await expect(listTab).toHaveAttribute('aria-selected', 'true')
@@ -216,28 +265,51 @@ for (const viewport of PHONES) {
       await expect(list).toBeHidden()
       expect((await panel.boundingBox())!.width).toBeGreaterThan(viewport.width * 0.7)
 
+      // A4: arrow keys select the other tab and move focus with the selection; A5 the shown panel
+      // is the selected tab's aria-controls target.
+      await mapTab.focus()
+      await page.keyboard.press('ArrowRight')
+      await expect(listTab).toHaveAttribute('aria-selected', 'true')
+      await expect(listTab).toBeFocused()
+      await expect(page.locator(`#${await listTab.getAttribute('aria-controls')}`)).toBeVisible()
+      await expect(panel).toBeHidden()
+      await page.keyboard.press('ArrowLeft')
+      await expect(mapTab).toHaveAttribute('aria-selected', 'true')
+      await expect(mapTab).toBeFocused()
+      await expect(page.locator(`#${await mapTab.getAttribute('aria-controls')}`)).toBeVisible()
+
       const changes = logs.filter((l) => l.event === 'map.view_mode.change')
-      expect(changes.map((l) => l.context?.to)).toEqual(['list', 'map'])
+      expect(changes.map((l) => l.context?.to)).toEqual(['list', 'map', 'list', 'map'])
       expect(changes[0].context?.width_bucket).toBe(viewport.width < 360 ? 'xs' : viewport.width < 430 ? 'sm' : 'md')
     })
 
     test('I3 marker tap opens details once in the viewport; close returns to the map', async ({ page }) => {
       const { logs } = await guard(page)
       await openMap(page)
-      const marker = await tappableResourceMarker(page)
-      await marker.tap()
+      const found = await tappableResourceMarker(page)
+      // The tap recentres the map (re-clustering can reorder markers): follow this marker by its id.
+      const id = (await found.getAttribute('data-resource-id'))!
+      const name = (await found.getAttribute('aria-label'))!.replace(/ \(approximate location\)$/, '')
+      const marker = page.locator(`#map-view-panel button[data-marker-kind="resource"][data-resource-id="${id}"]`)
+      await expect(marker).toHaveAttribute('aria-expanded', 'false')
+      await found.tap()
       const sheet = page.getByTestId('map-resource-sheet')
       await expect(sheet).toHaveCount(1)
       await expect(sheet).toBeVisible()
       await expectInViewport(page, await sheet.boundingBox())
-      // One details view: the marker's Mapbox popup stays hidden on phones.
-      await expect(page.locator('.mapboxgl-popup')).toBeHidden()
+      // A3: one details view — no Mapbox popup mounts on phones; the marker reports the open sheet.
+      await expect(page.locator('.mapboxgl-popup')).toHaveCount(0)
+      await expect(marker).toHaveAttribute('aria-expanded', 'true')
       // Details exist once: the sheet, not also the md+ side column.
       await expect(page.getByRole('button', { name: 'Close details' })).toHaveCount(1)
       const close = sheet.getByRole('button', { name: 'Close details' })
       await expectTouchTarget(close)
-      await close.tap()
+      await expectModalSheet(page, name)
+      // A1: Escape closes; focus goes back to the marker.
+      await page.keyboard.press('Escape')
       await expect(sheet).toHaveCount(0)
+      await expect(marker).toBeFocused()
+      await expect(marker).toHaveAttribute('aria-expanded', 'false')
       await expect(page.locator('#map-view-panel')).toBeVisible()
       await expect(page.getByRole('tab', { name: 'Map view' })).toHaveAttribute('aria-selected', 'true')
       expect(opens(logs).map((l) => l.context?.source)).toEqual(['marker'])
@@ -248,18 +320,22 @@ for (const viewport of PHONES) {
       await openMap(page)
       await page.getByRole('tab', { name: 'List view' }).tap()
       const list = page.getByTestId('map-resource-list')
-      const row = list.locator('button, [role="button"]').first()
+      const row = list.locator('button[data-resource-id]').first()
       await expect(row).toBeVisible({ timeout: 30_000 })
+      const name = (await row.locator('h3').textContent())!.trim()
       await row.tap()
       const sheet = page.getByTestId('map-resource-sheet')
       await expect(sheet).toBeVisible()
       await expectInViewport(page, await sheet.boundingBox())
+      await expectModalSheet(page, name)
       // Details exist once: the sheet, not also the md+ side column.
       await expect(page.getByRole('button', { name: 'Close details' })).toHaveCount(1)
       const close = sheet.getByRole('button', { name: 'Close details' })
       await expectTouchTarget(close)
       await close.tap()
       await expect(sheet).toHaveCount(0)
+      // A1: focus returns to the row that opened the details.
+      await expect(row).toBeFocused()
       await expect(list).toBeVisible()
       await expect(page.locator('#map-view-panel')).toBeHidden()
       expect(opens(logs).map((l) => l.context?.source)).toEqual(['list'])
@@ -334,6 +410,16 @@ test.describe('Resource Map at 768x1024 (md: two columns, popup close target)', 
       [cx, cy]
     )
     expect(hits).toEqual([true, true, true, true])
+    // The 44x44 hit area (the button plus 10px each side) stays clear of the popup's content box, so
+    // it can never cover the title, a link or a button, whatever their length.
+    const clearance = await page.evaluate(() => {
+      const dialog = document.querySelector('.mapboxgl-popup [role="dialog"]')!
+      const btn = dialog.querySelector(':scope > button[aria-label="Close"]')!.getBoundingClientRect()
+      const d = dialog.getBoundingClientRect()
+      const contentRight = d.right - parseFloat(getComputedStyle(dialog).paddingRight)
+      return btn.left - 10 - contentRight
+    })
+    expect(clearance).toBeGreaterThanOrEqual(0)
     await page.touchscreen.tap(cx + 19, cy + 19)
     await expect(page.locator('.mapboxgl-popup')).toHaveCount(0)
     await expectNoHorizontalOverflow(page)
