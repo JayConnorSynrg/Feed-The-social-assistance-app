@@ -1037,7 +1037,7 @@
     "feed-mobile-shell": {
       "status": "BUILT_PR_OPEN",
       "branch": "feat/feed-mobile-shell",
-      "pr": null,
+      "pr": 262,
       "base": "origin/develop 298412b",
       "migration": null,
       "note": "Approved shell variant B: top bar + modal \u2630 drawer (phones/tablets), side menu from lg; every allowed panel by full name in three groups. Documents & Forms gated to signed-in seeking/both members (lib/panel-access.ts), everyone else lands on Home. Metrics card + Impact overview box removed (owner ruling). Shell words in lib/i18n-shell.ts (14 locales). Events nav.drawer.open, nav.panel.switch. e2e/mobile-shell.spec.ts 13/13 chromium."
