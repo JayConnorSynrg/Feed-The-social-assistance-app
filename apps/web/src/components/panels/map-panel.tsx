@@ -986,25 +986,15 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
     setActivePanel('messages')
   }, [setActivePanel])
 
-  // The phone sheet shows the resource it opened with until it has fully closed: selection clears
-  // the moment closing starts, and Radix keeps the sheet mounted while any exit animation runs, so
-  // the sheet renders the last selected resource (React's "store information from previous renders"
-  // pattern). A new selection always wins, so opening another resource shows it immediately.
-  const [lastSelectedResource, setLastSelectedResource] = useState<MapResource | null>(null)
-  if (selectedResource && selectedResource !== lastSelectedResource) {
-    setLastSelectedResource(selectedResource)
-  }
-  const sheetResource = selectedResource ?? lastSelectedResource
-
-  const renderDetail = (resource: MapResource | null) => !resource ? null : resource.is_volunteer_resource ? (
+  const detailContent = !selectedResource ? null : selectedResource.is_volunteer_resource ? (
     <VolunteerResourceDetail
-      resource={resource}
+      resource={selectedResource}
       onClose={() => setSelectedResource(null)}
       onNavigateToMessages={handleMessage}
     />
   ) : (
     <ResourceDetail
-      resource={resource}
+      resource={selectedResource}
       locale={locale}
       onClose={() => setSelectedResource(null)}
       onGetDirections={handleGetDirections}
@@ -1019,7 +1009,7 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
           resource_website: r.website || null,
         })
       }
-      isSaved={isResourceSavedByName(resource.name)}
+      isSaved={isResourceSavedByName(selectedResource.name)}
     />
   )
 
@@ -1339,7 +1329,7 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
           it leaves the map or list exactly as it was. */}
       {selectedResource && !isPhone && (
         <div className="w-64 flex-shrink-0 bg-card/50 rounded-xl p-4 overflow-y-auto">
-          {renderDetail(selectedResource)}
+          {detailContent}
         </div>
       )}
       <Sheet
@@ -1357,8 +1347,8 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
           overlayClassName="z-[60] bg-black/20"
           onCloseAutoFocus={focusDetailsOpener}
         >
-          <SheetTitle className="sr-only">{sheetResource?.name}</SheetTitle>
-          {renderDetail(sheetResource)}
+          <SheetTitle className="sr-only">{selectedResource?.name}</SheetTitle>
+          {detailContent}
         </SheetContent>
       </Sheet>
     </div>
