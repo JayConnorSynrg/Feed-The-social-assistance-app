@@ -156,6 +156,8 @@ Every admin page shows one **Back to feed** link (the bar in `app/(admin)/layout
 
 These navigation events were console-only (`logger.info`) and now persist through `logEvent` with their existing registered labels — `org_id` / `resource_id` are object ids (not personal data) kept for path analysis: `admin.shell.tab_switch` (`from_tab`, `org_id`, `to_tab`; `from_tab` is the tab that was showing), `admin.shell.org_switch` (`org_id`), `admin.resource.link.visit` (`resource_id`), `nav.subtab.switch` (`panel`, `subtab` — feed, documents and petitions subtabs), `nav.alias.resolve` (`panel`, `subtab` — an alias such as `events` resolved to its parent panel; the unregistered `input` label was dropped).
 
+App shell navigation (`components/layout/feed-shell.tsx`, shell variant B): `nav.drawer.open` (`width_bucket`) — one row each time the ☰ drawer opens; `nav.panel.switch` (`panel`, `source`, `width_bucket`) — one row per panel switch from the drawer (`source: drawer`), the desktop side menu (`side_menu`) or a followed hash link / Back / Forward (`deeplink`). `width_bucket` is the coarse screen-width class shared with the map (`xs` < 360, `sm` < 430, `md` < 768, `lg`); no ids, coordinates or typed text.
+
 ### Event writes from a feed card (Release 1)
 
 An organization / platform admin can edit an event, add dates or cancel a date from the event card's ⋯ menu in the feed and the Events tab. Each save is the same single RPC the admin scheduler makes, through `privilegedRpc` (`lib/event-admin-rpc.ts`), so it persists the same ONE wide row — `admin.event.update.*`, `admin.event.add_dates.*`, `admin.occurrence.cancel.*` — now with a `surface` label: `admin` (the scheduler) or `feed_card` (a card menu). Opening the menu writes nothing.
