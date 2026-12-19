@@ -20,7 +20,7 @@ describe('FeedShell panel region', () => {
   it('the children host carries role="region" + aria-label from the active panel — exactly once', () => {
     // control: the host markup the pin anchors on exists
     expect(source).toContain("className={`flex flex-col ${growsWithCard ? 'min-h-full' : 'h-full'} lg:rounded-2xl lg:border lg:border-stone-200/50 lg:bg-[#faf9f6] lg:p-6 lg:shadow-sm`}")
-    const host = source.match(/<div\s+role="region"\s+aria-label=\{panelRegionLabel\(activePanel, locale\)\}\s+className=\{`flex flex-col[^`]*`\}\s*>\s*\{documentsHeld \?[\s\S]*?children/)
+    const host = source.match(/<div\s+role="region"\s+aria-label=\{panelRegionLabel\(shownPanel, locale\)\}\s+className=\{`flex flex-col[^`]*`\}\s*>\s*\{documentsHeld \?[\s\S]*?children/)
     expect(host).not.toBeNull()
     expect(source.match(/role="region"/g)).toHaveLength(1)
     expect(source).not.toMatch(/<main\b|role="main"/)

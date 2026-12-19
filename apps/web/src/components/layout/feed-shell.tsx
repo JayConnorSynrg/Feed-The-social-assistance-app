@@ -48,6 +48,9 @@ interface ShellContextType {
   setActivePanel: (panel: PanelType) => void
   panelParams: PanelParams
   setPanelParams: React.Dispatch<React.SetStateAction<PanelParams>>
+  /** Who may open the Documents panel (lib/panel-access.ts). Panels gate their own entry controls
+   *  (e.g. Programs' Start application) on this rather than re-deriving it. */
+  documentsAccess: DocumentsAccess
 }
 
 const ShellContext = createContext<ShellContextType>({
@@ -55,13 +58,14 @@ const ShellContext = createContext<ShellContextType>({
   setActivePanel: () => {},
   panelParams: {},
   setPanelParams: () => {},
+  documentsAccess: 'pending',
 })
 
 export const useShellContext = () => useContext(ShellContext)
 // Legacy export for backwards compatibility
 export const usePanelContext = () => {
-  const { activePanel, setActivePanel, panelParams, setPanelParams } = useContext(ShellContext)
-  return { activePanel, setActivePanel, panelParams, setPanelParams }
+  const { activePanel, setActivePanel, panelParams, setPanelParams, documentsAccess } = useContext(ShellContext)
+  return { activePanel, setActivePanel, panelParams, setPanelParams, documentsAccess }
 }
 
 // ============================================
@@ -417,12 +421,20 @@ export function FeedShell({
   const [drawerOpen, setDrawerOpen] = useState(false)
   const drawerRef = useRef<HTMLDialogElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
+  // The control that opened the drawer (☰ or the avatar): focus returns to it on close.
+  const drawerOpenerRef = useRef<HTMLElement | null>(null)
 
   // The panel the viewer asked for (hash, alias, menu, cross-panel intent). What is shown is
   // effectivePanel(requested, documentsAccess), recomputed on every render from auth state.
   const [requestedPanel, setActivePanelState] = useState<PanelType>('chat')
   const activePanel = effectivePanel(requestedPanel, documentsAccess)
   const documentsHeld = requestedPanel === 'documents' && documentsAccess === 'pending'
+  // What the top bar and region name: the requested Documents panel while its access is pending
+  // (the skeleton stands in for it), otherwise the panel on screen.
+  const shownPanel: PanelType = documentsHeld ? 'documents' : activePanel
+  // A followed hash link (page load, Back / Forward) writes its nav.panel.switch row once the panel
+  // it lands on is known — after Documents access settles — so a refused #documents logs Home.
+  const [deeplinkLogDue, setDeeplinkLogDue] = useState(false)
 
   // Initialize from hash on mount — resolve aliases so #forms boots into
   // documents panel with subtab='forms'. Reads window.location (browser API,
@@ -436,7 +448,7 @@ export function FeedShell({
     setActivePanelState(resolved.panel)
     setPanelParams((prev) => paramsOnInit(prev, resolved))
     settleFocusHash(resolved)
-    if (resolved.panelKey) logPanelSwitch(resolved.panel, 'deeplink')
+    if (resolved.panelKey) setDeeplinkLogDue(true)
   }, [])
 
   // A Documents request the viewer may not open lands on Home: once access is known to be denied,
@@ -449,6 +461,13 @@ export function FeedShell({
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setActivePanelState('overview')
   }, [requestedPanel, documentsAccess])
+
+  useEffect(() => {
+    if (!deeplinkLogDue || documentsHeld) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDeeplinkLogDue(false)
+    logPanelSwitch(activePanel, 'deeplink')
+  }, [deeplinkLogDue, documentsHeld, activePanel])
 
   // Alias-aware setActivePanel.
   // - If called with 'forms' or 'messages', resolves to parent panel + sets
@@ -487,16 +506,17 @@ export function FeedShell({
       setActivePanelState(resolved.panel)
       setPanelParams((prev) => paramsOnHashChange(prev, resolved))
       settleFocusHash(resolved)
-      logPanelSwitch(resolved.panel, 'deeplink')
+      setDeeplinkLogDue(true)
     }
 
     window.addEventListener('hashchange', handleHashChange)
     return () => window.removeEventListener('hashchange', handleHashChange)
   }, [])
 
-  const openDrawer = () => {
+  const openDrawer = (e: React.MouseEvent<HTMLElement>) => {
     const dialog = drawerRef.current
     if (!dialog || dialog.open) return
+    drawerOpenerRef.current = e.currentTarget
     dialog.showModal()
     setDrawerOpen(true)
     logEvent('nav.drawer.open', { width_bucket: widthBucket(window.innerWidth) })
@@ -518,10 +538,13 @@ export function FeedShell({
       first.focus()
     }
   }
-  // The dialog's close event (×, scrim, Escape, a destination) — focus goes back to ☰.
+  // The dialog's close event (×, scrim, Escape, a destination) — focus goes back to the control
+  // that opened it (☰ or the avatar), or ☰ if that control is gone.
   const onDrawerClosed = () => {
     setDrawerOpen(false)
-    menuButtonRef.current?.focus()
+    const opener = drawerOpenerRef.current
+    drawerOpenerRef.current = null
+    ;(opener?.isConnected ? opener : menuButtonRef.current)?.focus()
   }
   const navigateFrom = (source: 'drawer' | 'side_menu') => (panel: NavPanel) => {
     setActivePanel(panel)
@@ -535,7 +558,8 @@ export function FeedShell({
     setActivePanel,
     panelParams,
     setPanelParams,
-  }), [activePanel, setActivePanel, panelParams, setPanelParams])
+    documentsAccess,
+  }), [activePanel, setActivePanel, panelParams, setPanelParams, documentsAccess])
 
   const growsWithCard = regionScrollsWithCard(activePanel, panelParams?.subtab)
   const mapFillsPhone = activePanel === 'map'
@@ -583,9 +607,9 @@ export function FeedShell({
                 <Menu aria-hidden="true" className="h-6 w-6" />
               </button>
               <p className="min-w-0 flex-1 truncate px-1 text-base font-semibold text-stone-800 lg:text-lg">
-                {panelRegionLabel(activePanel, locale)}
+                {panelRegionLabel(shownPanel, locale)}
               </p>
-              {activePanel === 'overview' && (
+              {shownPanel === 'overview' && (
                 <button
                   type="button"
                   data-control="b-cta-map"
@@ -609,7 +633,9 @@ export function FeedShell({
                 <button
                   type="button"
                   data-control="b-top-avatar"
-                  aria-label={shellT(locale, 'accountMenu')}
+                  aria-label={userName ? `${userName}, ${shellT(locale, 'accountMenu')}` : shellT(locale, 'accountMenu')}
+                  aria-haspopup="dialog"
+                  aria-expanded={drawerOpen}
                   onClick={openDrawer}
                   className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-lime-100 font-semibold text-[#4a5d23] lg:hidden"
                 >
@@ -643,7 +669,7 @@ export function FeedShell({
                   moves focus to after a successful retry when the panel has no h1. */}
               <div
                 role="region"
-                aria-label={panelRegionLabel(activePanel, locale)}
+                aria-label={panelRegionLabel(shownPanel, locale)}
                 className={`flex flex-col ${growsWithCard ? 'min-h-full' : 'h-full'} lg:rounded-2xl lg:border lg:border-stone-200/50 lg:bg-[#faf9f6] lg:p-6 lg:shadow-sm`}
               >
                 {documentsHeld ? (
@@ -658,7 +684,7 @@ export function FeedShell({
             </div>
 
             {/* Home's pinned primary action, at the thumb (below lg; lg shows it in the top bar). */}
-            {activePanel === 'overview' && (
+            {shownPanel === 'overview' && (
               <div className="shrink-0 border-t border-stone-200/70 bg-white p-2 lg:hidden [@media(max-height:480px)]:p-1">
                 <button
                   type="button"
@@ -689,8 +715,8 @@ export function FeedShell({
         {/* Always mounted: a closed dialog is display:none, and showModal() then focuses its first control. */}
         <>
             <div data-control="b-scrim" aria-hidden="true" onClick={closeDrawer} className="absolute inset-0 bg-stone-900/40" />
+            {/* Unnamed: the dialog around it already carries the menu's name. */}
             <nav
-              aria-label={shellT(locale, 'mainMenu')}
               className="absolute inset-y-0 start-0 flex w-[min(20rem,calc(100vw-3rem))] flex-col overflow-y-auto bg-white pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] shadow-2xl"
             >
               <div className="flex items-center justify-between px-2 pt-2">
