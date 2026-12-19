@@ -66,12 +66,13 @@ describe('every camera flight honours reduced motion', () => {
 describe('the four markers share one popup behaviour', () => {
   it.each(['resource-marker.tsx', 'org-marker.tsx', 'business-marker.tsx', 'safety-alert-marker.tsx'])('%s', (file) => {
     const m = src(`components/map/${file}`)
-    expect(m).toContain('= useMarkerPopup(focused);')
+    // The resource marker opens details in the phone sheet instead of its popup (PR #260).
+    expect(m).toMatch(/= useMarkerPopup\(focused( && !detailsInSheet)?\);/)
     // The Mapbox wrapper loses its role="img" / "Map marker" so the button is exposed as a button.
     expect(openingTag(m, 'Marker')).toContain('ref={markerA11yRef}')
     const button = openingTag(m, 'button')
     expect(button).toMatch(/^<button type="button" ref=\{triggerRef\}/)
-    expect(button).toContain('aria-haspopup="dialog" aria-expanded={showPopup}')
+    expect(button).toMatch(/aria-haspopup="dialog" aria-expanded=\{(detailsInSheet \? sheetOpen : )?showPopup\}/)
     const popup = openingTag(m, 'Popup')
     expect(popup).toContain('onClose={closePopup}')
     expect(popup).toContain('onOpen={onPopupOpen}')

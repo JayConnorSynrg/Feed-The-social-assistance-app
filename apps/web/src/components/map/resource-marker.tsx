@@ -39,19 +39,27 @@ interface ResourceMarkerProps {
   adminEdit?: boolean
   /** Language of the "Edit in admin" link (the viewer's profile locale). */
   locale?: Locale
+  /** Phones: the map panel shows this resource in its bottom sheet, so the popup never opens. */
+  detailsInSheet?: boolean
+  /** With detailsInSheet: the sheet is showing this resource (drives aria-expanded). */
+  sheetOpen?: boolean
 }
 
-export function ResourceMarker({ resource, onClick, focused, adminEdit = false, locale = 'en' }: ResourceMarkerProps) {
-  // Opened by a click, or by a followed map deep link landing on this pin (#map?focus=…).
-  const { open: showPopup, setOpen: setShowPopup, triggerRef, titleId, close: closePopup, onPopupOpen } = useMarkerPopup(focused)
+export function ResourceMarker({ resource, onClick, focused, adminEdit = false, locale = 'en', detailsInSheet = false, sheetOpen = false }: ResourceMarkerProps) {
+  // Opened by a click, or by a followed map deep link landing on this pin (#map?focus=…). On phones
+  // the details open in the map panel's sheet instead.
+  const { open: popupOpen, setOpen: setShowPopup, triggerRef, titleId, close: closePopup, onPopupOpen } = useMarkerPopup(
+    focused && !detailsInSheet
+  )
+  const showPopup = popupOpen && !detailsInSheet
 
   const color = getCategoryHex(resource.category)
   const isApproximate = isApproximateGeocode(resource.geocode_accuracy)
 
   const handleClick = useCallback(() => {
-    setShowPopup(true)
+    if (!detailsInSheet) setShowPopup(true)
     onClick?.(resource)
-  }, [resource, onClick, setShowPopup])
+  }, [resource, onClick, setShowPopup, detailsInSheet])
 
   const handleDirections = useCallback(() => {
     openDirections({
@@ -79,11 +87,13 @@ export function ResourceMarker({ resource, onClick, focused, adminEdit = false, 
         <button
           type="button"
           ref={triggerRef}
+          data-marker-kind="resource"
+          data-resource-id={resource.id}
           className={`block cursor-pointer rounded-full transition-transform hover:scale-110 ${MARKER_BUTTON_FOCUS}`}
           style={{ color }}
           aria-label={isApproximate ? `${resource.name} (approximate location)` : resource.name}
           aria-haspopup="dialog"
-          aria-expanded={showPopup}
+          aria-expanded={detailsInSheet ? sheetOpen : showPopup}
           title={isApproximate ? 'Approximate location' : undefined}
         >
           <MapPin

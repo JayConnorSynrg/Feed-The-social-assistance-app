@@ -732,6 +732,7 @@ export function FeedShell({
   }), [activePanel, setActivePanel, userRole, setUserRole, userFocus, setUserFocus, panelParams, setPanelParams])
 
   const growsWithCard = regionScrollsWithCard(activePanel, panelParams?.subtab)
+  const mapFillsPhone = activePanel === 'map'
 
   return (
     <ShellContext.Provider value={shellValue}>
@@ -744,7 +745,9 @@ export function FeedShell({
       {/* Main layout container - Two separate floating cards with gap */}
       <div className="relative min-h-screen flex flex-col p-4 md:p-8 gap-4 md:gap-6 overflow-y-auto">
         {/* CONTAINER 1: Interactive Content (Header + Sidebar + Content Panel) */}
-        <div className="w-full max-w-7xl mx-auto bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl overflow-hidden flex flex-col" style={{ height: 'max(400px, calc(100vh - 250px))' }}>
+        {/* On phones the Resource Map card fills the screen above the fixed bottom nav (dvh tracks the
+            browser toolbars); every other panel, and every panel from md up, keeps the original height. */}
+        <div className={`w-full max-w-7xl mx-auto bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl overflow-hidden flex flex-col h-[max(400px,calc(100vh-250px))] ${mapFillsPhone ? 'max-md:h-[calc(100dvh-6rem)]' : ''}`}>
           {/* Top Navigation - Fixed */}
           <TopNav isAuthenticated={isAuthenticated} userName={userName} onSignOut={onSignOut} />
 
@@ -775,13 +778,13 @@ export function FeedShell({
             </div>
 
             {/* Interactive Content Panel */}
-            <div className={`flex-1 px-6 pt-6 overflow-y-auto ${growsWithCard ? 'pb-6' : 'pb-0'}`}>
+            <div className={`flex-1 px-6 pt-6 overflow-y-auto ${growsWithCard ? 'pb-6' : 'pb-0'} ${mapFillsPhone ? 'max-md:px-2 max-md:pt-2' : ''}`}>
               {/* Named region for the active panel. It is also the host PanelErrorBoundary
                   moves focus to after a successful retry when the panel has no h1. */}
               <div
                 role="region"
                 aria-label={panelRegionLabel(activePanel)}
-                className={`bg-[#faf9f6] rounded-2xl border border-stone-200/50 p-6 shadow-sm ${growsWithCard ? 'min-h-full' : 'h-full'} flex flex-col`}
+                className={`bg-[#faf9f6] rounded-2xl border border-stone-200/50 p-6 shadow-sm ${growsWithCard ? 'min-h-full' : 'h-full'} ${mapFillsPhone ? 'max-md:p-2' : ''} flex flex-col`}
               >
                 {children}
               </div>

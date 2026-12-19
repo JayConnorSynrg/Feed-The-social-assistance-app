@@ -85,7 +85,7 @@ export function VolunteerResourceDetail({ resource, onClose, onNavigateToMessage
             </div>
           </div>
         </div>
-        <button onClick={onClose} className="text-stone-400 hover:text-stone-600">
+        <button onClick={onClose} aria-label="Close details" className="text-stone-600 hover:text-stone-900 max-md:p-3.5">
           <X className="w-4 h-4" />
         </button>
       </div>

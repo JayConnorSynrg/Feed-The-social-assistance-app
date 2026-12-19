@@ -7,7 +7,8 @@ import { X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { guardOutsideClose } from "@/components/ui/dialog-guards"
 
-// Sheet is a right-slide-out drawer built on @radix-ui/react-dialog.
+// Sheet is a right-slide-out drawer (or, with side="bottom", a phone bottom sheet) built on
+// @radix-ui/react-dialog.
 // Matches the existing dialog.tsx conventions (same Radix primitive, same
 // overlay, same Tailwind data-state animation approach).
 
@@ -36,7 +37,7 @@ SheetOverlay.displayName = "SheetOverlay"
 
 interface SheetContentProps
   extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
-  side?: "right"
+  side?: "right" | "bottom"
   /** Extra classes for the backdrop (e.g. a lighter tint so the page behind stays visible). */
   overlayClassName?: string
   /** When set, an outside click / pointer-down-outside does NOT dismiss the sheet. Escape and the
@@ -66,6 +67,12 @@ const SheetContent = React.forwardRef<
           "inset-y-0 right-0 h-full w-80 max-w-[85vw]",
           "data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right",
           "duration-300",
+        ],
+        // Bottom sheet: at most 75% of the dynamic viewport, scrolls inside, clears the home indicator.
+        side === "bottom" && [
+          "inset-x-0 bottom-0 max-h-[75dvh] overflow-y-auto rounded-t-2xl border-t border-stone-200",
+          "p-4 pb-[max(1rem,env(safe-area-inset-bottom))]",
+          "data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom duration-300",
         ],
         className
       )}

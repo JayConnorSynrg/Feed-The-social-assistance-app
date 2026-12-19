@@ -121,3 +121,12 @@ describe('EVENT_REGISTRY completeness', () => {
   })
 })
 
+
+describe('map phone telemetry labels', () => {
+  // The map's open / view-switch events carry a coarse screen-width class and nothing that
+  // identifies a resource or a place (no ids, coordinates or bounds).
+  it('map.resource.open and map.view_mode.change register exactly their outcome labels', () => {
+    expect(EVENT_REGISTRY['map.resource.open']).toEqual(['source', 'width_bucket'])
+    expect(EVENT_REGISTRY['map.view_mode.change']).toEqual(['to', 'width_bucket'])
+  })
+})
