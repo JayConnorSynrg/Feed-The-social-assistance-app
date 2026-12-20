@@ -19,13 +19,18 @@
 // one app_logs row labelled surface=feed_card). After a save the card's owner re-reads that one
 // card (`onChanged`). Each dialog returns focus to the ⋯ trigger when it closes. The dialogs are
 // loaded on first use, so members never download them.
+//
+// In the Events section (variant C/D) the section provides EventAdminViewContext: there the three
+// choices open the same forms as in-panel views (event-admin-panel-view.tsx) instead of dialogs,
+// one community.admin.view.open row each, and the menu is C's popover (variant="popover"). The
+// feed digest card has no provider and keeps the dialogs.
 
 import dynamic from 'next/dynamic'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
 import { format } from 'date-fns'
 import { CalendarPlus, CalendarX, ExternalLink, Pencil } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
-import { logger } from '@/lib/logger'
+import { logEvent, logger } from '@/lib/logger'
 import type { Locale } from '@/lib/i18n'
 import { eventFormT } from '@/lib/i18n-event-forms'
 import { formatMessage } from '@/lib/format-message'
@@ -168,23 +173,55 @@ export function createEditTargetLoader(load: () => Promise<EditTarget | null>) {
   }
 }
 
-type OpenDialog =
+/** A one-shot flag: `mark` sets it, `take` reads and clears it (outside render). */
+export function createChoiceFlag() {
+  let marked = false
+  return {
+    mark() {
+      marked = true
+    },
+    take(): boolean {
+      const was = marked
+      marked = false
+      return was
+    },
+  }
+}
+
+export type OpenDialog =
   | { kind: 'edit'; target: EditTarget }
   | { kind: 'dates'; initialDate: string }
   | { kind: 'cancel' }
+
+/** An in-panel admin view the Events section is asked to show for one tile. */
+export interface EventAdminViewRequest {
+  event: EventCardItem
+  view: OpenDialog
+  /** A save went through: the card owner's refresh path (called once, after focus is back). */
+  onChanged: (change: EventCardChange) => void
+}
+
+/** Provided by the Events section: show this view in the panel (absent = use the dialogs). */
+export const EventAdminViewContext = createContext<((request: EventAdminViewRequest) => void) | null>(null)
+
+const VIEW_LOG: Record<OpenDialog['kind'], 'edit' | 'dates' | 'cancel'> = { edit: 'edit', dates: 'dates', cancel: 'cancel' }
 
 export function EventCardAdminMenu({
   event,
   locale,
   source,
   onChanged,
+  variant = 'menu',
 }: {
   event: EventCardItem
   locale: Locale
   source: EventMenuSource
   /** A save from the menu went through (the owner re-reads this card). */
   onChanged?: (eventId: string, change: EventCardChange) => void
+  /** 'popover' = variant C/D's popover look (Events section tiles). */
+  variant?: 'menu' | 'popover'
 }) {
+  const openView = useContext(EventAdminViewContext)
   const hydrated = useHydrated()
   const viewer = useAdminViewer(true)
   const supabase = useMemo(() => createClient(), [])
@@ -194,6 +231,8 @@ export function EventCardAdminMenu({
   const [dialog, setDialog] = useState<OpenDialog | null>(null)
   const [opening, setOpening] = useState(false)
   const [editError, setEditError] = useState(false)
+  // An in-panel view was chosen: the closing menu leaves focus on the view's heading, not on ⋯.
+  const [viewChosen] = useState(createChoiceFlag)
   // Reads the event for the edit dialog (fresh on every menu open; one choice → one dialog).
   const [editTargets] = useState(() =>
     createEditTargetLoader(() =>
@@ -219,6 +258,17 @@ export function EventCardAdminMenu({
     [eventId],
   )
 
+  // In the Events section: the in-panel view; elsewhere: the dialog.
+  const show = (next: OpenDialog) => {
+    if (!openView) {
+      setDialog(next)
+      return
+    }
+    logEvent('community.admin.view.open', { view: VIEW_LOG[next.kind], outcome: 'shown' })
+    viewChosen.mark()
+    openView({ event, view: next, onChanged: (change) => onChanged?.(event.eventId, change) })
+  }
+
   const openEdit = async () => {
     setEditError(false)
     setOpening(true)
@@ -226,11 +276,13 @@ export function EventCardAdminMenu({
     setOpening(false)
     if (!target) {
       setEditError(true)
+      if (openView) logEvent('community.admin.view.open', { view: 'edit', outcome: 'load_failed' })
       return
     }
-    setDialog({ kind: 'edit', target })
+    show({ kind: 'edit', target })
+    // Chosen after the menu had closed (the read was awaited): nothing to keep from the close.
+    viewChosen.take()
   }
-
   if (entries.length === 0) return null
 
   const sections = eventMenuSections({
@@ -239,8 +291,8 @@ export function EventCardAdminMenu({
     locale,
     source,
     onEdit: () => void openEdit(),
-    onAddDates: () => setDialog({ kind: 'dates', initialDate: format(new Date(), 'yyyy-MM-dd') }),
-    onCancelDate: () => setDialog({ kind: 'cancel' }),
+    onAddDates: () => show({ kind: 'dates', initialDate: format(new Date(), 'yyyy-MM-dd') }),
+    onCancelDate: () => show({ kind: 'cancel' }),
   })
   const close = () => setDialog(null)
   const changed = (change: EventCardChange) => onChanged?.(event.eventId, change)
@@ -254,6 +306,12 @@ export function EventCardAdminMenu({
         triggerRef={triggerRef}
         testId={`event-menu-${event.eventId}`}
         busy={opening}
+        variant={variant}
+        onCloseAutoFocus={(e) => {
+          if (!viewChosen.take()) return
+          e.preventDefault()
+          document.getElementById('event-admin-view-title')?.focus()
+        }}
         onOpenChange={(open) => {
           if (!open) return
           setNowMs(Date.now())

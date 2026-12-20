@@ -204,4 +204,33 @@ describe('inline check-in on the feed card', () => {
     expect(document.activeElement).toBe(minus)
     expect(q('output')!.textContent).toBe('1')
   })
+
+  it('an unknown answer still open when the card unmounts is reported once, on the way out', async () => {
+    renderFeed()
+    act(() => q('[data-control="checkin"]')!.click())
+    act(() => q('[data-control="checkin-submit"]')!.click())
+    await act(async () => {
+      h.resolve!({ data: null, error: null })
+    })
+    expect(reported).toEqual([])
+    act(() => root.render(null))
+    expect(reported).toEqual([['occ-1', null]])
+    // A later unmount (afterEach) reports nothing more.
+    act(() => root.render(null))
+    expect(reported).toEqual([['occ-1', null]])
+  })
+
+  it('a known answer is reported once on success and not again on Close or unmount', async () => {
+    renderFeed()
+    act(() => q('[data-control="checkin"]')!.click())
+    act(() => q('[data-control="checkin-submit"]')!.click())
+    await act(async () => {
+      h.resolve!({ data: 'confirmed', error: null })
+    })
+    expect(reported).toEqual([['occ-1', 'confirmed']])
+    act(() => q('[data-control="checkin-close"]')!.click())
+    expect(q('[data-testid="checkin-done"]')).toBeNull()
+    act(() => root.render(null))
+    expect(reported).toEqual([['occ-1', 'confirmed']])
+  })
 })

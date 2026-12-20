@@ -10,7 +10,7 @@
 // flight is refused before any request, and the dialog cannot be dismissed mid-call. A refusal
 // stays in the dialog as a translated message (never database text).
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { dir, type Locale } from '@/lib/i18n'
@@ -28,7 +28,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { DANGER, SECONDARY, errorText } from './event-form-ui'
+import { DANGER, SECONDARY, errorText, footerClasses } from './event-form-ui'
 
 /** The date to cancel and what the confirmation names. */
 export interface CancelDateTarget {
@@ -41,23 +41,20 @@ export interface CancelDateTarget {
   timeZone: string
 }
 
-export function CancelDateConfirm({
+/**
+ * The cancel-date logic, once for both frames: ONE cancel_event_occurrence call per confirmation
+ * (single flight), the refusal kept for the date it was shown for, and `close` dropping it.
+ */
+export function useCancelDate({
   target,
-  locale,
   onClose,
   onCancelled,
-  onCloseAutoFocus,
-  surface = 'admin',
+  surface,
 }: {
-  /** The date being confirmed; null = closed. */
   target: CancelDateTarget | null
-  locale: Locale
-  /** Keep the date / Escape: the caller clears `target`. */
   onClose: () => void
-  /** The date was cancelled (the caller clears `target` and refreshes). */
   onCancelled: (target: CancelDateTarget) => void
-  onCloseAutoFocus?: (event: Event) => void
-  surface?: EventWriteSurface
+  surface: EventWriteSurface
 }) {
   const supabase = useMemo(() => createClient(), [])
   const [controller] = useState(() => createSubmitController(mintIdempotencyKey))
@@ -86,6 +83,37 @@ export function CancelDateConfirm({
     else setFailure({ occurrenceId: t.occurrenceId, error: { key: outcome.result.errorKey } })
   }
 
+  return { cancelling, error, close, confirm }
+}
+
+/** "Cancel this date?" — what the confirmation says (shared by both frames). */
+export function cancelDateBody(locale: Locale, target: CancelDateTarget): string {
+  return formatMessage(eventFormT(locale, 'cancelConfirmBody'), {
+    title: target.title,
+    when: formatEventWhen(target.startsAt, target.endsAt, target.timeZone, locale).text,
+  })
+}
+
+export function CancelDateConfirm({
+  target,
+  locale,
+  onClose,
+  onCancelled,
+  onCloseAutoFocus,
+  surface = 'admin',
+}: {
+  /** The date being confirmed; null = closed. */
+  target: CancelDateTarget | null
+  locale: Locale
+  /** Keep the date / Escape: the caller clears `target`. */
+  onClose: () => void
+  /** The date was cancelled (the caller clears `target` and refreshes). */
+  onCancelled: (target: CancelDateTarget) => void
+  onCloseAutoFocus?: (event: Event) => void
+  surface?: EventWriteSurface
+}) {
+  const { cancelling, error, close, confirm } = useCancelDate({ target, onClose, onCancelled, surface })
+
   return (
     <AlertDialog
       open={target !== null}
@@ -96,13 +124,7 @@ export function CancelDateConfirm({
       <AlertDialogContent lang={locale} dir={dir(locale)} onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{eventFormT(locale, 'cancelConfirmTitle')}</AlertDialogTitle>
-          <AlertDialogDescription>
-            {target &&
-              formatMessage(eventFormT(locale, 'cancelConfirmBody'), {
-                title: target.title,
-                when: formatEventWhen(target.startsAt, target.endsAt, target.timeZone, locale).text,
-              })}
-          </AlertDialogDescription>
+          <AlertDialogDescription>{target && cancelDateBody(locale, target)}</AlertDialogDescription>
         </AlertDialogHeader>
         {error && (
           <p role="alert" className="text-sm text-red-700">
@@ -122,5 +144,59 @@ export function CancelDateConfirm({
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  )
+}
+
+/**
+ * The Events section's in-panel "Cancel this date?" (inside EventAdminView, which carries the
+ * title): the same logic as the dialog, with Keep date / Cancel date in the pinned footer. Keep date
+ * is never `disabled` (it may hold focus): while the call runs it is aria-disabled and does nothing.
+ */
+export function CancelDateView({
+  target,
+  locale,
+  onClose,
+  onCancelled,
+  onBusyChange,
+  surface = 'admin',
+}: {
+  target: CancelDateTarget
+  locale: Locale
+  onClose: () => void
+  onCancelled: (target: CancelDateTarget) => void
+  /** Called with true while the save runs and false once it settles (the in-panel view's Back waits). */
+  onBusyChange?: (busy: boolean) => void
+  surface?: EventWriteSurface
+}) {
+  const { cancelling, error, close, confirm } = useCancelDate({ target, onClose, onCancelled, surface })
+  useEffect(() => {
+    onBusyChange?.(cancelling)
+  }, [onBusyChange, cancelling])
+  const fc = footerClasses('view')
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-sm text-stone-800">{cancelDateBody(locale, target)}</p>
+      {error && (
+        <p role="alert" className="text-sm text-red-700">
+          {errorText(locale, error)}
+        </p>
+      )}
+      <div className={fc.bar} data-testid="event-form-footer">
+        <button
+          type="button"
+          className={fc.secondary}
+          aria-disabled={cancelling || undefined}
+          onClick={() => {
+            if (!cancelling) close()
+          }}
+        >
+          {eventFormT(locale, 'keepDate')}
+        </button>
+        <button type="button" className={fc.danger} aria-disabled={cancelling || undefined} onClick={() => void confirm()}>
+          {cancelling && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+          {eventFormT(locale, 'cancelDate')}
+        </button>
+      </div>
+    </div>
   )
 }

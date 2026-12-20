@@ -272,6 +272,8 @@ export const EVENT_REGISTRY: Readonly<Record<string, readonly string[]>> = {
   'events.checkin.submit.error': ['error_class', 'outcome', 'state'],
   'events.tab.load.complete': ['at_cap', 'limit'],
   'events.tab.load.error': ['at_cap', 'limit'],
+  // An admin opened an in-panel view from an event tile's ⋯ (Events section): which view, and whether it opened (edit can fail to load).
+  'community.admin.view.open': ['outcome', 'view'],
   // Community sections' shared kit: search carries buckets only (never the typed text).
   'community.section.filter': ['category', 'section'],
   'community.section.search': ['query_len_bucket', 'result_bucket', 'section'],

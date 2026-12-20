@@ -4,17 +4,19 @@
 // Owner: Jelal Connor / SYNRG SCALING, LLC
 //
 // Building blocks shared by the event create / add-dates / edit dialogs: the dialog frame (Radix
-// focus trap, translated close button, outside clicks keep the draft), a labelled field error,
+// focus trap, translated close button, outside clicks keep the draft), the in-panel view frame the
+// Events section shows the same forms in (EventAdminView: Back, an h3, a pinned footer), a labelled field error,
 // the date + start + end inputs, the venue time-zone picker, and useOrgHasPin (reads ONLY the
 // one organization's pin, to offer "Use the organization's location").
 
-import { useEffect, useMemo, useState, type ReactNode, type Ref } from 'react'
-import { X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
+import { ChevronLeft, X } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { createClient } from '@/lib/supabase/client'
 import { dir, type Locale } from '@/lib/i18n'
 import { orgFormT } from '@/lib/i18n-org-forms'
 import { eventFormT, type EventFormMessages } from '@/lib/i18n-event-forms'
+import { communityT } from '@/lib/i18n-community-sections'
 import { formatMessage } from '@/lib/format-message'
 import { timeZoneOptions } from '@/lib/event-time'
 import { withStartDate, type EventTimeDraft, type FieldError, type FieldErrors } from '@/lib/event-form-model'
@@ -109,6 +111,114 @@ export function EventDialog({
         <div className="px-5 pb-5 pt-4">{children}</div>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Where an event form is shown: the moderation console's dialog, or the Events section's
+ *  in-panel view (its footer pinned to the bottom of the section). */
+export type FormLayout = 'dialog' | 'view'
+
+const VIEW_RING =
+  'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700 focus-visible:ring-offset-2'
+const VIEW_BUTTON =
+  'inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold aria-disabled:opacity-60 forced-colors:border forced-colors:aria-disabled:text-[GrayText] ' +
+  VIEW_RING
+
+/** The footer row and its button classes for a layout (dialog = unchanged). */
+export function footerClasses(layout: FormLayout) {
+  return layout === 'view'
+    ? {
+        // Pinned: sticky to the bottom of the section's scroller, lifted by the keyboard's overlap
+        // (--kb-inset, set by EventAdminView) and clear of the home indicator.
+        bar: 'sticky bottom-[var(--kb-inset,0px)] z-10 -mx-1 mt-4 flex gap-2 border-t border-stone-200 bg-white px-1 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_1.5rem_0_0_white]',
+        primary: `${VIEW_BUTTON} bg-brand text-white hover:bg-brand-hover`,
+        secondary: `${VIEW_BUTTON} border border-stone-500 bg-white text-stone-900 hover:bg-stone-100`,
+        danger: `${VIEW_BUTTON} border border-red-700 bg-white text-red-700 hover:bg-red-50`,
+      }
+    : { bar: 'flex flex-wrap justify-end gap-2 pt-1', primary: PRIMARY, secondary: SECONDARY, danger: DANGER }
+}
+
+/** How far the on-screen keyboard covers the bottom of the layout viewport (0 without one). */
+export function keyboardInset(innerHeight: number, vv: { height: number; offsetTop: number } | null): number {
+  if (!vv) return 0
+  return Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop))
+}
+
+/**
+ * The Events section's in-panel frame for an event form (variant C/D): Back, the view's h3 (focused
+ * when the view opens) and the form, whose footer is pinned. Escape is Back unless a field is
+ * mid-composition (IME). Not a dialog: no overlay, no focus trap — the section h2 stays above it.
+ */
+export function EventAdminView({
+  title,
+  locale,
+  onBack,
+  view,
+  busy = false,
+  children,
+}: {
+  title: string
+  locale: Locale
+  onBack: () => void
+  /** data-view label (edit / dates / cancel). */
+  view: string
+  /** A save / cancel is in flight: Back and Escape wait for its outcome (Back stays focusable). */
+  busy?: boolean
+  children: ReactNode
+}) {
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const [kb, setKb] = useState(0)
+  useEffect(() => {
+    headingRef.current?.focus()
+  }, [])
+  useEffect(() => {
+    const vv = typeof window === 'undefined' ? null : window.visualViewport
+    if (!vv) return
+    const update = () => setKb(keyboardInset(window.innerHeight, vv))
+    vv.addEventListener('resize', update)
+    vv.addEventListener('scroll', update)
+    return () => {
+      vv.removeEventListener('resize', update)
+      vv.removeEventListener('scroll', update)
+    }
+  }, [])
+  return (
+    <section
+      aria-labelledby="event-admin-view-title"
+      data-testid="event-admin-view"
+      data-view={view}
+      lang={locale}
+      dir={dir(locale)}
+      style={{ '--kb-inset': `${kb}px` } as CSSProperties}
+      className="flex flex-col"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing) return
+        e.preventDefault()
+        if (!busy) onBack()
+      }}
+    >
+      <button
+        type="button"
+        data-control="view-back"
+        aria-disabled={busy || undefined}
+        onClick={() => {
+          if (!busy) onBack()
+        }}
+        className={`-ms-2 inline-flex min-h-11 items-center gap-1 self-start rounded-lg px-2 text-sm font-semibold text-stone-900 hover:bg-stone-100 ${VIEW_RING}`}
+      >
+        <ChevronLeft className="h-4 w-4 shrink-0 rtl:-scale-x-100" aria-hidden="true" />
+        {communityT(locale, 'viewBack')}
+      </button>
+      <h3
+        id="event-admin-view-title"
+        ref={headingRef}
+        tabIndex={-1}
+        className={`mt-1 mb-3 break-words rounded text-lg font-bold text-stone-900 ${VIEW_RING}`}
+      >
+        {title}
+      </h3>
+      {children}
+    </section>
   )
 }
 

@@ -50,10 +50,11 @@ import {
   FieldErrorText,
   INPUT,
   LABEL,
-  PRIMARY,
   RequiredMark,
   SECONDARY,
   TimeFields,
+  footerClasses,
+  type FormLayout,
   errorText,
   invalidProps,
   useOrgHasPin,
@@ -102,6 +103,7 @@ export function initialEditDraft(event: EditTarget, now: Date = new Date()): Edi
   }
 }
 
+/** The moderation console's edit dialog: the dialog frame around the one edit form. */
 export function EventEditDialog({
   open,
   onOpenChange,
@@ -120,6 +122,37 @@ export function EventEditDialog({
   /** Where the dialog was opened (the save's `surface` log label). */
   surface?: EventWriteSurface
 }) {
+  return (
+    <EventDialog open={open} onOpenChange={onOpenChange} title={eventFormT(locale, 'editTitle')} locale={locale} onCloseAutoFocus={onCloseAutoFocus}>
+      <EventEditForm locale={locale} event={event} onSaved={onSaved} onClose={() => onOpenChange(false)} surface={surface} layout="dialog" />
+    </EventDialog>
+  )
+}
+
+/**
+ * The edit form itself — fields, validation, the ONE save (single-flight, idempotency key minted
+ * once per form), its log row — shown by the dialog above and by the Events section's in-panel
+ * view. `onClose` = Cancel, and after a save went through (right after `onSaved`).
+ */
+export function EventEditForm({
+  locale,
+  event,
+  onSaved,
+  onClose,
+  onBusyChange,
+  surface = 'admin',
+  layout,
+}: {
+  locale: Locale
+  event: EditTarget
+  onSaved: (action: 'update' | 'retire') => void
+  onClose: () => void
+  /** Called with true while the save runs and false once it settles (the in-panel view's Back waits). */
+  onBusyChange?: (busy: boolean) => void
+  surface?: EventWriteSurface
+  layout: FormLayout
+}) {
+  const fc = footerClasses(layout)
   const supabase = useMemo(() => createClient(), [])
   const uid = useId()
   const [controller] = useState(() => createSubmitController(mintIdempotencyKey))
@@ -127,6 +160,9 @@ export function EventEditDialog({
   const [errors, setErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState<FieldError | null>(null)
   const [saving, setSaving] = useState<'update' | 'retire' | null>(null)
+  useEffect(() => {
+    onBusyChange?.(saving !== null)
+  }, [onBusyChange, saving])
   const [confirmRetire, setConfirmRetire] = useState(false)
   const [confirmStop, setConfirmStop] = useState(false)
   const orgHasPin = useOrgHasPin(event.org_id)
@@ -220,7 +256,7 @@ export function EventEditDialog({
     const r = outcome.result
     if (r.ok) {
       onSaved(action)
-      onOpenChange(false)
+      onClose()
       return
     }
     setConfirmRetire(false)
@@ -240,8 +276,26 @@ export function EventEditDialog({
   const descId = `${uid}-desc`
   const placeId = `${uid}-place`
 
+  const footer = (
+    <div className={fc.bar} data-testid="event-form-footer">
+      <button
+        type="button"
+        className={fc.secondary}
+        aria-disabled={saving !== null || undefined}
+        onClick={() => {
+          if (saving === null) onClose()
+        }}
+      >
+        {orgFormT(locale, 'panelCancel')}
+      </button>
+      <button ref={submitRef} type="submit" className={fc.primary} aria-disabled={saving !== null || undefined}>
+        {saving === 'update' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+        {eventFormT(locale, saving === 'update' ? 'saving' : 'saveChanges')}
+      </button>
+    </div>
+  )
+
   return (
-    <EventDialog open={open} onOpenChange={onOpenChange} title={eventFormT(locale, 'editTitle')} locale={locale} onCloseAutoFocus={onCloseAutoFocus}>
       <form
         ref={formRef}
         noValidate
@@ -358,15 +412,8 @@ export function EventEditDialog({
           </p>
         )}
 
-        <div className="flex flex-wrap justify-end gap-2 pt-1">
-          <button type="button" className={SECONDARY} onClick={() => onOpenChange(false)}>
-            {orgFormT(locale, 'panelCancel')}
-          </button>
-          <button ref={submitRef} type="submit" className={PRIMARY} aria-disabled={saving !== null || undefined}>
-            {saving === 'update' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-            {eventFormT(locale, saving === 'update' ? 'saving' : 'saveChanges')}
-          </button>
-        </div>
+        {/* Dialog: the buttons sit here, as before. View: they close the form (pinned footer). */}
+        {layout === 'dialog' && footer}
 
         {confirmStop && (
           <StopRepeatConfirm
@@ -421,8 +468,8 @@ export function EventEditDialog({
             )}
           </div>
         )}
+        {layout === 'view' && footer}
       </form>
-    </EventDialog>
   )
 }
 

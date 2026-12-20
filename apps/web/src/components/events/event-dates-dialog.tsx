@@ -9,7 +9,7 @@
 // dates were added or restored (0 = nothing changed, still a success). A second click while the
 // save is in flight is refused before any request.
 
-import { useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Loader2, Plus, Trash2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import type { Locale } from '@/lib/i18n'
@@ -30,7 +30,7 @@ import {
   type FieldError,
   type FieldErrors,
 } from '@/lib/event-form-model'
-import { EventDialog, FOCUS_RING, PRIMARY, SECONDARY, TimeFields, errorText } from './event-form-ui'
+import { EventDialog, FOCUS_RING, SECONDARY, TimeFields, errorText, footerClasses, type FormLayout } from './event-form-ui'
 
 export interface DatesTarget {
   id: string
@@ -39,6 +39,7 @@ export interface DatesTarget {
   time_zone: string
 }
 
+/** The moderation console's add-dates dialog: the dialog frame around the one add-dates form. */
 export function EventDatesDialog({
   open,
   onOpenChange,
@@ -59,6 +60,50 @@ export function EventDatesDialog({
   /** Where the dialog was opened (the save's `surface` log label). */
   surface?: EventWriteSurface
 }) {
+  return (
+    <EventDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={datesTitle(locale, event)}
+      locale={locale}
+      onCloseAutoFocus={onCloseAutoFocus}
+    >
+      <EventDatesForm locale={locale} event={event} initialDate={initialDate} onAdded={onAdded} onClose={() => onOpenChange(false)} surface={surface} layout="dialog" />
+    </EventDialog>
+  )
+}
+
+/** The add-dates title ("Add dates: <event>"), shared by the dialog and the in-panel view. */
+export function datesTitle(locale: Locale, event: Pick<DatesTarget, 'title'>): string {
+  return formatMessage(eventFormT(locale, 'datesTitle'), { title: event.title })
+}
+
+/**
+ * The add-dates form itself — rows, validation, the ONE add_event_dates call per submit (single
+ * flight; its controller is created once per form, i.e. once per open) — shown by the dialog above
+ * and by the Events section's in-panel view. `onClose` = Cancel, and after a save went through.
+ */
+export function EventDatesForm({
+  locale,
+  event,
+  initialDate,
+  onAdded,
+  onClose,
+  onBusyChange,
+  surface = 'admin',
+  layout,
+}: {
+  locale: Locale
+  event: DatesTarget
+  initialDate: string
+  onAdded: (changed: number) => void
+  onClose: () => void
+  /** Called with true while the save runs and false once it settles (the in-panel view's Back waits). */
+  onBusyChange?: (busy: boolean) => void
+  surface?: EventWriteSurface
+  layout: FormLayout
+}) {
+  const fc = footerClasses(layout)
   const supabase = useMemo(() => createClient(), [])
   const uid = useId()
   // add_event_dates is naturally idempotent (repeated start times are ignored); the controller is
@@ -68,6 +113,9 @@ export function EventDatesDialog({
   const [rowErrors, setRowErrors] = useState<Record<number, FieldErrors>>({})
   const [formError, setFormError] = useState<FieldError | null>(null)
   const [saving, setSaving] = useState(false)
+  useEffect(() => {
+    onBusyChange?.(saving)
+  }, [onBusyChange, saving])
   const formRef = useRef<HTMLFormElement>(null)
   const zoneNoteId = `${uid}-zone`
 
@@ -102,7 +150,7 @@ export function EventDatesDialog({
     const r = outcome.result
     if (r.ok) {
       onAdded(r.changed)
-      onOpenChange(false)
+      onClose()
       return
     }
     if (r.field === 'start' || r.field === 'end') {
@@ -131,13 +179,6 @@ export function EventDatesDialog({
   }
 
   return (
-    <EventDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      title={formatMessage(eventFormT(locale, 'datesTitle'), { title: event.title })}
-      locale={locale}
-      onCloseAutoFocus={onCloseAutoFocus}
-    >
       <form ref={formRef} noValidate onSubmit={handleSubmit} className="space-y-4">
         <p id={zoneNoteId} className="text-sm text-stone-700">
           {formatMessage(eventFormT(locale, 'datesZoneNote'), { zone: zoneLabel(event.time_zone, locale) })}
@@ -153,7 +194,7 @@ export function EventDatesDialog({
                 <button
                   type="button"
                   onClick={() => removeRow(i)}
-                  className={`absolute right-2 top-1 inline-flex h-10 w-10 items-center justify-center rounded-lg text-stone-700 hover:bg-stone-100 ${FOCUS_RING}`}
+                  className={`absolute end-2 top-1 inline-flex size-11 items-center justify-center rounded-lg text-stone-700 hover:bg-stone-100 ${FOCUS_RING}`}
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                   <span className="sr-only">{formatMessage(eventFormT(locale, 'removeDate'), { n })}</span>
@@ -181,16 +222,22 @@ export function EventDatesDialog({
           </p>
         )}
 
-        <div className="flex flex-wrap justify-end gap-2 pt-1">
-          <button type="button" className={SECONDARY} onClick={() => onOpenChange(false)}>
+        <div className={fc.bar} data-testid="event-form-footer">
+          <button
+            type="button"
+            className={fc.secondary}
+            aria-disabled={saving || undefined}
+            onClick={() => {
+              if (!saving) onClose()
+            }}
+          >
             {orgFormT(locale, 'panelCancel')}
           </button>
-          <button type="submit" className={PRIMARY} aria-disabled={saving || undefined}>
+          <button type="submit" className={fc.primary} aria-disabled={saving || undefined}>
             {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
             {eventFormT(locale, saving ? 'addingDates' : 'datesSubmit')}
           </button>
         </div>
       </form>
-    </EventDialog>
   )
 }

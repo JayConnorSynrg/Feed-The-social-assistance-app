@@ -21,7 +21,8 @@
 // reloadEventCard) and put back in date order — the list stays on screen and the change is
 // announced; a card that is no longer listed leaves, and focus moves to the tab heading if it was in it.
 
-import { useState, useEffect, useCallback, useDeferredValue, useRef, type Ref } from 'react'
+import { useState, useEffect, useCallback, useDeferredValue, useRef, type ReactNode, type Ref } from 'react'
+import dynamic from 'next/dynamic'
 import { Calendar, Loader2, AlertCircle, Search } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/hooks/use-auth'
@@ -48,7 +49,10 @@ import { buildCalendarDays, CALENDAR_ROW_LIMIT, daysBetween, loadCalendarOccurre
 import { emptyCheckinState, loadCheckinState } from '@/lib/event-checkin-state'
 import { dayOffsetBucket, sectionSearchAttrs } from '@/lib/community-section-log'
 import { logger } from '@/lib/logger'
-import type { EventCardChange } from '@/components/events/event-card-admin-menu'
+import { EventAdminViewContext, type EventAdminViewRequest, type EventCardChange } from '@/components/events/event-card-admin-menu'
+
+// The in-panel admin views (Edit event / Add dates / Cancel date), loaded the first time an admin opens one.
+const LazyEventAdminPanelView = dynamic(() => import('@/components/events/event-admin-panel-view').then((m) => m.EventAdminPanelView), { ssr: false })
 import {
   groupEventsByVenueDay,
   orderByShownDate,
@@ -117,6 +121,11 @@ export interface EventsTabViewProps {
   chosenDay?: string | null
   onChooseDay?: (day: string) => void
   onCalendarRetry?: () => void
+  /** An in-panel admin view is open: it replaces the tabs and the list (kept mounted, hidden)
+   *  under the section heading. */
+  adminView?: ReactNode
+  /** Given to the tiles' ⋯ menus: show an admin view in the section (absent = dialogs). */
+  onOpenAdminView?: (request: EventAdminViewRequest) => void
 }
 
 export type EventFocusDecision = { outcome: 'found'; eventId: string } | { outcome: 'not_found' }
@@ -256,6 +265,8 @@ export function EventsTabView({
   chosenDay = null,
   onChooseDay = () => {},
   onCalendarRetry = () => {},
+  adminView = null,
+  onOpenAdminView,
 }: EventsTabViewProps) {
   const showMiss = focusMiss && state.status === 'ready'
   // Two status regions, always mounted: the list's (every load / reload outcome, a deep-link miss,
@@ -315,6 +326,7 @@ export function EventsTabView({
   }
 
   return (
+    <EventAdminViewContext.Provider value={onOpenAdminView ?? null}>
     <section ref={listRef} lang={locale} dir={dir(locale)} aria-labelledby="events-tab-title" className="flex flex-col">
       {/* The heading sits above the tablist, so both tabs (Search and Calendar) are under it. */}
       <div className="flex items-center gap-2 pb-3">
@@ -323,6 +335,9 @@ export function EventsTabView({
           {eventMemberT(locale, 'eventsTabTitle')}
         </h2>
       </div>
+      {adminView}
+      {/* While a view is open the agenda stays mounted (tiles keep their state) but hidden. */}
+      <div hidden={adminView !== null} className={adminView === null ? 'contents' : undefined} data-testid="events-agenda">
       <SectionTabs
         tabs={[
           { id: 'search', label: communityT(locale, 'tabSearch'), icon: <Search className="h-4 w-4" aria-hidden="true" /> },
@@ -436,7 +451,9 @@ export function EventsTabView({
           renderCard={(item) => card(item, 'calendar')}
         />
       </div>
+      </div>
     </section>
+    </EventAdminViewContext.Provider>
   )
 }
 
@@ -649,6 +666,52 @@ export function EventsPanel({ onEventChanged }: {
     void load()
   }, [load, setNotice])
 
+  // ---- The in-panel admin views (Edit event / Add dates / Cancel date) -------------------------------
+  const [adminView, setAdminView] = useState<EventAdminViewRequest | null>(null)
+  const adminViewRef = useRef<EventAdminViewRequest | null>(null)
+  useEffect(() => {
+    adminViewRef.current = adminView
+  }, [adminView])
+  // Where the closed view sends focus, and the save to report once focus is back.
+  const viewReturn = useRef<{ request: EventAdminViewRequest; change: EventCardChange | null } | null>(null)
+  const openAdminView = useCallback((request: EventAdminViewRequest) => {
+    adminViewRef.current = request
+    setAdminView(request)
+  }, [])
+  const finishAdminView = useCallback((request: EventAdminViewRequest, change: EventCardChange | null) => {
+    if (adminViewRef.current !== request) {
+      // The view had already been left (a deep link, or the section left, while its save ran): the save still counts, once.
+      if (change) request.onChanged(change)
+      return
+    }
+    adminViewRef.current = null
+    viewReturn.current = { request, change }
+    setAdminView(null)
+  }, [])
+  useEffect(() => {
+    const ret = viewReturn.current
+    if (adminView || !ret) return
+    viewReturn.current = null
+    // Back on the agenda: focus the tile's ⋯ (its successor on screen if the tile was re-filed),
+    // else the section heading; then the card's refresh path runs once (it keeps focus on that ⋯,
+    // or moves it to the heading if the card left).
+    const { request, change } = ret
+    const sel = `[data-testid="event-menu-${CSS.escape(request.event.eventId)}"]`
+    const onScreen = (el: Element) => !el.closest('[hidden]')
+    const all = Array.from(listRef.current?.querySelectorAll<HTMLElement>(sel) ?? []).filter(onScreen)
+    // The same tile (this date) first; else the event's tile now on screen.
+    const trigger = all.find((el) => el.closest(`[data-occurrence-id="${CSS.escape(request.event.occurrenceId)}"]`)) ?? all[0]
+    if (trigger) trigger.focus()
+    else titleRef.current?.focus()
+    if (change) request.onChanged(change)
+  }, [adminView])
+  // A deep link arriving while a view is open closes it, unsaved (the link's tile then takes focus).
+  const [viewFocusArg, setViewFocusArg] = useState(focus)
+  if (viewFocusArg !== focus) {
+    setViewFocusArg(focus)
+    if (focus && adminView) setAdminView(null)
+  }
+
   // ---- Variant D: tabs, search, chips, one open tile, Calendar -----------------------------------
   const [query, setQuery] = useState('')
   // Filtering follows the deferred value (typing stays responsive); a cleared search applies at once.
@@ -851,6 +914,12 @@ export function EventsPanel({ onEventChanged }: {
 
   return (
     <EventsTabView
+      onOpenAdminView={openAdminView}
+      adminView={
+        adminView && (
+          <LazyEventAdminPanelView key={`${adminView.view.kind}:${adminView.event.occurrenceId}`} request={adminView} locale={locale} onDone={(change) => finishAdminView(adminView, change)} />
+        )
+      }
       state={state}
       locale={locale}
       onRetry={reload}
