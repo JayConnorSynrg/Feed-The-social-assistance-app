@@ -38,7 +38,7 @@ describe('DirectoryTile', () => {
     const html = tile()
     const call = anchors(html).find((a) => a.includes('data-control="call"'))!
     const web = anchors(html).find((a) => a.includes('data-control="website"'))!
-    expect(call).toContain('href="tel:802-555-0100"')
+    expect(call).toContain('href="tel:8025550100"')
     expect(call).toContain('aria-label="Call, Corner Cafe"')
     expect(web).toContain('href="https://cornercafe.example"')
     expect(web).toContain('target="_blank"')
@@ -74,6 +74,23 @@ describe('DirectoryTile', () => {
     expect(websiteHref('tel:123')).toBeNull()
     expect(websiteHref(null)).toBeNull()
     expect(telHref(' ')).toBeNull()
+  })
+
+  it('the Call href dials the stored number: leading + and digits only, extension dropped', () => {
+    expect(telHref('(802) 555-0100')).toBe('tel:8025550100')
+    expect(telHref('+1 802-555-0100')).toBe('tel:+18025550100')
+    expect(telHref('(802) 555-0100 x12')).toBe('tel:8025550100')
+    expect(telHref('802.555.0100 ext. 7')).toBe('tel:8025550100')
+    expect(telHref('802.555.0100 / ask for Ana')).toBe('tel:8025550100')
+    expect(telHref('call us')).toBeNull()
+    expect(telHref('12')).toBeNull()
+  })
+
+  it('a free-text phone keeps its Call button and label; only the href is normalised', () => {
+    const call = anchors(tile({ phone: '(802) 555-0100 x12' })).find((a) => a.includes('data-control="call"'))
+    expect(call).toContain('href="tel:8025550100"')
+    expect(call).toContain('aria-label="Call, Corner Cafe"')
+    expect(anchors(tile({ phone: 'call us' })).some((a) => a.includes('data-control="call"'))).toBe(false)
   })
 })
 

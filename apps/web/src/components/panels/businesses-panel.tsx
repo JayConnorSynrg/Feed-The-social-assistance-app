@@ -64,7 +64,7 @@ import { ADMIN_EDIT_LINK_CLASS } from '@/components/admin/admin-edit-link'
 import { useGeolocation, calculateDistance } from '@/hooks/use-geolocation'
 import { usePanelContext } from '@/components/layout/feed-shell'
 import { BUSINESS_CATEGORY_VALUES } from '@/lib/business-vocab'
-import { fetchBusinessTileExtras, NO_TILE_EXTRAS, type BusinessTileExtras } from '@/lib/business-tile-data'
+import { fetchBusinessTileExtras, latestLoadSetter, NO_TILE_EXTRAS, type BusinessTileExtras } from '@/lib/business-tile-data'
 import { OpenNowPill } from '@/components/business/open-now-pill'
 import { hoursIntervalText, shareT, weekdayLongText, weekdayShortText } from '@/lib/i18n-share'
 import { communityT } from '@/lib/i18n-community-sections'
@@ -238,7 +238,11 @@ export function BusinessesPanel() {
   // Cover photo and hours per business: one batched read each, after the list (never one per tile).
   const [extras, setExtras] = useState<Map<string, BusinessTileExtras>>(() => new Map())
 
+  // Request sequence for the extras: only the newest list load's photos / hours are applied.
+  const extrasSeq = useRef(0)
+
   const loadBusinesses = useCallback(async () => {
+    const applyExtras = latestLoadSetter(extrasSeq, setExtras)
     setLoading(true)
     setLoadError(null)
     try {
@@ -249,8 +253,8 @@ export function BusinessesPanel() {
         supabase,
         rows.map((b) => b.id)
       )
-        .then(setExtras)
-        .catch(() => setExtras(new Map()))
+        .then(applyExtras)
+        .catch(() => applyExtras(new Map()))
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : BUSINESS_LOAD_FAILED)
     } finally {

@@ -25,10 +25,18 @@ export function websiteHref(website: string | null | undefined): string | null {
   return href && /^https?:\/\/[^/\s]/i.test(href) ? href : null
 }
 
-/** The Call link's href, as the /s pages build it; null when there is no phone. */
+/** The Call link's href: the stored number's leading `+` (if any) and its digits only, so free
+ *  text around it ("(802) 555-0100", "802.555.0100 / ask for Ana") still dials the number on
+ *  record. An extension after the number ("x12", "ext. 12") is dropped — the call reaches the
+ *  main line and the visible label still shows the stored text. Null (no Call button) when
+ *  fewer than 3 digits remain. */
 export function telHref(phone: string | null | undefined): string | null {
   const p = phone?.trim()
-  return p ? `tel:${p}` : null
+  if (!p) return null
+  const main = p.replace(/(?<=\d)[\s.,;:)\]-]*(?:extension|ext\.?|x)[\s.:#]*\d+[\s\S]*$/i, '')
+  const digits = main.replace(/\D/g, '')
+  if (digits.length < 3) return null
+  return `tel:${/^\+/.test(main) ? '+' : ''}${digits}`
 }
 
 /** The leading initial / logo circle's shape (the caller adds its colour). */

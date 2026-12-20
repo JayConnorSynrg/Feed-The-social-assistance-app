@@ -18,7 +18,7 @@ vi.mock('./logger', () => ({
   },
 }))
 
-import { fetchBusinessTileExtras, TILE_HOURS_LIMIT_PER_ID } from './business-tile-data'
+import { fetchBusinessTileExtras, latestLoadSetter, TILE_HOURS_LIMIT_PER_ID } from './business-tile-data'
 
 type Call = { table: string; ops: Array<[string, unknown[]]> }
 function fakeClient(rows: Record<string, unknown[]>, fail: Record<string, boolean> = {}) {
@@ -90,5 +90,22 @@ describe('fetchBusinessTileExtras', () => {
     const { client, calls } = fakeClient({})
     await fetchBusinessTileExtras(client, [])
     expect(calls).toHaveLength(0)
+  })
+})
+
+describe('latestLoadSetter', () => {
+  it('an older load resolving after a newer one does not overwrite the newer result', async () => {
+    const seq = { current: 0 }
+    const applied: string[] = []
+    const apply = (v: string) => applied.push(v)
+    let resolveOld!: (v: string) => void
+    let resolveNew!: (v: string) => void
+    const older = new Promise<string>((r) => (resolveOld = r)).then(latestLoadSetter(seq, apply))
+    const newer = new Promise<string>((r) => (resolveNew = r)).then(latestLoadSetter(seq, apply))
+    resolveNew('new')
+    await newer
+    resolveOld('old')
+    await older
+    expect(applied).toEqual(['new'])
   })
 })

@@ -27,6 +27,16 @@ export interface BusinessTileExtras {
 
 export const NO_TILE_EXTRAS: BusinessTileExtras = { coverUrl: null, hours: [] }
 
+/** Takes the next number from a load's request sequence and returns its setter, which applies a
+ *  result only while that load is still the newest one — an older overlapping load that resolves
+ *  last never overwrites a newer load's result. */
+export function latestLoadSetter<T>(seq: { current: number }, apply: (value: T) => void): (value: T) => void {
+  const mine = ++seq.current
+  return (value) => {
+    if (seq.current === mine) apply(value)
+  }
+}
+
 /** Cover photo and hours for every listed business: one photos read, one hours read. A failed
  *  read leaves its part empty (its metric row records the error); the tiles still render. */
 export async function fetchBusinessTileExtras(
