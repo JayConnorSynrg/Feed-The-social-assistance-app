@@ -1081,7 +1081,7 @@
     "feed-sections-admin-d": {
       "status": "BUILT_PR_OPEN",
       "branch": "feature/feed-sections-admin-d",
-      "pr": null,
+      "pr": 267,
       "base": "develop 45fef29",
       "migration": null,
       "checklist": "1.6.67",
