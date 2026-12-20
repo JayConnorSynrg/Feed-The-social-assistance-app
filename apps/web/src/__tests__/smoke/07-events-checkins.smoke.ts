@@ -1,7 +1,7 @@
 // 07-events-checkins.smoke.ts
 // Owner: Jelal Connor / SYNRG SCALING, LLC
 // Mission: 07 — Events & Check-ins
-// Surface: apps/web/src/components/panels/events-panel.tsx, checkin-sheet.tsx
+// Surface: apps/web/src/components/panels/events-panel.tsx, components/events/event-checkin-step.tsx
 // Upstream: Auth (M1), Profiles (M2) | Downstream: Dashboard (M18)
 
 import { describe, it, expect } from 'vitest'
@@ -14,7 +14,7 @@ maybeDescribe('07 — Events & Check-ins (PROD read-only)', () => {
   it('event_checkins has unique index on (occurrence_id, user_id)', async () => {
     // Backend: partial UNIQUE(occurrence_id, user_id) WHERE user_id IS NOT NULL keeps at
     // most one identified check-in per person per occurrence.
-    // Surface: checkin-sheet.tsx handleSubmit → check_in() SECDEF RPC (all writes RPC-only);
+    // Surface: event-checkin-step.tsx submitCheckin → check_in() SECDEF RPC (all writes RPC-only);
     // the RPC enforces the early→confirmed state machine and idempotency.
     const rows = await queryProd(`
       SELECT indexname, indexdef
@@ -65,7 +65,7 @@ maybeDescribe('07 — Events & Check-ins (PROD read-only)', () => {
 
   it('check-in RLS policies exist for own/admin/org-admin access', async () => {
     // Backend: checkins_select_own / select_admin / select_org_admin policies
-    // Surface: events-panel → checkin-sheet → own rows only visible
+    // Surface: events-panel → event-checkin-step → own rows only visible
     const rows = await queryProd(`
       SELECT polname FROM pg_policy WHERE polrelid = 'public.event_checkins'::regclass
     `)

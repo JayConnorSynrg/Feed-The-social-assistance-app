@@ -21,8 +21,8 @@
 // reloadEventCard) and put back in date order — the list stays on screen and the change is
 // announced; a card that is no longer listed leaves, and focus moves to the tab heading if it was in it.
 
-import { useState, useEffect, useCallback, useRef, type Ref } from 'react'
-import { Calendar, Loader2, AlertCircle } from 'lucide-react'
+import { useState, useEffect, useCallback, useDeferredValue, useRef, type Ref } from 'react'
+import { Calendar, Loader2, AlertCircle, Search } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/hooks/use-auth'
 import { useProfileLocale } from '@/hooks/use-profile-locale'
@@ -36,7 +36,18 @@ import { eventMemberT } from '@/lib/i18n-event-member'
 import { applyCheckinResult, checkinResultEffect, mergeCheckinState, type CheckinState } from '@/lib/event-checkin-state'
 import { loadEventCards } from '@/lib/event-card-data'
 import { useEventCardRefresh } from '@/hooks/use-event-card-refresh'
-import { EventCard } from '@/components/feed/event-card'
+import { EventCard, type TileExpandSource } from '@/components/feed/event-card'
+import { SectionTabs, tabId, tabPanelProps } from '@/components/community/section-tabs'
+import { SectionSearch } from '@/components/community/section-search'
+import { ALL_CATEGORIES, CategoryChips, chipOptions } from '@/components/community/category-chips'
+import { communityT } from '@/lib/i18n-community-sections'
+import { formatMessage } from '@/lib/format-message'
+import { EVENT_TYPES, eventTypeLabel } from '@/lib/i18n-event-forms'
+import { browserTimeZone, formatCalendarDate, isKnownTimeZone, venueDateKey } from '@/lib/event-time'
+import { buildCalendarDays, CALENDAR_ROW_LIMIT, daysBetween, loadCalendarOccurrences, stripDays, type CalendarDay } from '@/lib/event-calendar'
+import { emptyCheckinState, loadCheckinState } from '@/lib/event-checkin-state'
+import { dayOffsetBucket, sectionSearchAttrs } from '@/lib/community-section-log'
+import { logger } from '@/lib/logger'
 import type { EventCardChange } from '@/components/events/event-card-admin-menu'
 import {
   groupEventsByVenueDay,
@@ -88,6 +99,24 @@ export interface EventsTabViewProps {
   onManaged?: (eventId: string, change: EventCardChange) => void
   /** What the last change from a card menu did (announced politely). */
   notice?: string
+  /** Variant D: the selected tab, the search (typed / deferred for filtering / settled for the
+   *  count), the category chip, whether the chips are shown, the open tile, the Calendar. */
+  tab?: EventsTab
+  onTabChange?: (tab: EventsTab) => void
+  query?: string
+  filterQuery?: string
+  settledQuery?: string
+  onQueryChange?: (query: string) => void
+  category?: string
+  onCategoryChange?: (category: string) => void
+  chipsOpen?: boolean
+  onSearchFocus?: () => void
+  expandedKey?: string | null
+  onExpandedChange?: (key: string | null, source: TileExpandSource) => void
+  calendar?: CalendarState
+  chosenDay?: string | null
+  onChooseDay?: (day: string) => void
+  onCalendarRetry?: () => void
 }
 
 export type EventFocusDecision = { outcome: 'found'; eventId: string } | { outcome: 'not_found' }
@@ -168,8 +197,66 @@ export function takeSettledFocus(
   return { target: p.target, decision: decideEventFocus(p.target, state) }
 }
 
-/** The Events tab's rendering for one load state (pure; EventsPanel owns the loading). */
-export function EventsTabView({ state, locale, onRetry, onCheckedIn, titleRef, announce = true, now, viewerTz, focusMiss = false, highlightId = null, listRef, onManaged, notice = '' }: EventsTabViewProps) {
+/** The Events section's two tabs (variant D). */
+export type EventsTab = 'search' | 'calendar'
+
+export type CalendarState =
+  | { status: 'idle' }
+  | { status: 'loading' }
+  | { status: 'error' }
+  | { status: 'ready'; days: CalendarDay[]; checkin: CheckinState; today: string }
+
+/** The member's search and filter on the loaded list (client-side; the 50-row cap stays). */
+export function filterEvents(items: readonly EventCardItem[], query: string, category: string): EventCardItem[] {
+  const q = normalize(query.trim())
+  return items.filter((item) => {
+    if (category !== ALL_CATEGORIES && item.eventType !== category) return false
+    if (!q) return true
+    return [item.title, item.orgName, item.locationName, item.city, item.notes].some((f) => f && normalize(f).includes(q))
+  })
+}
+
+function normalize(s: string): string {
+  return s.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase()
+}
+
+/** The tile key: one open at a time across both tabs. */
+export const tileKey = (tab: EventsTab, item: EventCardItem) => (tab === 'search' ? `search:${item.eventId}` : `calendar:${item.occurrenceId}`)
+
+export const EVENTS_TABS_ID = 'events'
+
+/** The Events section's rendering for one load state (pure; EventsPanel owns the loading). */
+export function EventsTabView({
+  state,
+  locale,
+  onRetry,
+  onCheckedIn,
+  titleRef,
+  announce = true,
+  now,
+  viewerTz,
+  focusMiss = false,
+  highlightId = null,
+  listRef,
+  onManaged,
+  notice = '',
+  tab = 'search',
+  onTabChange = () => {},
+  query = '',
+  filterQuery = query,
+  settledQuery = query,
+  onQueryChange = () => {},
+  category = ALL_CATEGORIES,
+  onCategoryChange = () => {},
+  chipsOpen = false,
+  onSearchFocus = () => {},
+  expandedKey = null,
+  onExpandedChange = () => {},
+  calendar = { status: 'idle' },
+  chosenDay = null,
+  onChooseDay = () => {},
+  onCalendarRetry = () => {},
+}: EventsTabViewProps) {
   const showMiss = focusMiss && state.status === 'ready'
   // Two status regions, always mounted: the list's (every load / reload outcome, a deep-link miss,
   // empty) and, separately, what the last change from a card's ⋯ menu did — so a save that removes
@@ -187,14 +274,66 @@ export function EventsTabView({ state, locale, onRetry, onCheckedIn, titleRef, a
           : state.items.length === 0
             ? eventFormT(locale, 'eventsTabEmpty')
             : ''
+  const items = state.status === 'ready' ? state.items : []
+  const filtering = filterQuery.trim() !== '' || category !== ALL_CATEGORIES
+  const shown = filtering ? filterEvents(items, filterQuery, category) : items
+  // The count names the settled search (after typing pauses), so it is not re-announced per key.
+  const settledCount = filterEvents(items, settledQuery, category).length
+  const countText =
+    state.status === 'ready' && (settledQuery.trim() !== '' || category !== ALL_CATEGORIES)
+      ? formatMessage(communityT(locale, 'resultCount'), { n: settledCount, total: items.length })
+      : ''
+  const chips = chipOptions(EVENT_TYPES, items.map((i) => i.eventType)).map((v) => ({ value: v, label: eventTypeLabel(v, locale) }))
+  const checkinOf = (id: string) =>
+    state.status !== 'ready'
+      ? { myStatus: 'none' as const, anon: false }
+      : {
+          myStatus: state.checkin.statuses[id] ?? (calendar.status === 'ready' ? calendar.checkin.statuses[id] : undefined) ?? 'none',
+          anon: state.checkin.anonClaims.has(id) || (calendar.status === 'ready' && calendar.checkin.anonClaims.has(id)),
+        }
+  const card = (item: EventCardItem, t: EventsTab) => {
+    const key = tileKey(t, item)
+    const c = checkinOf(item.occurrenceId)
+    return (
+      <EventCard
+        key={key}
+        event={item}
+        locale={locale}
+        surface="events-tab"
+        headingLevel={4}
+        myStatus={c.myStatus}
+        anonymousClaimed={c.anon}
+        onCheckedIn={onCheckedIn}
+        now={now}
+        viewerTz={viewerTz}
+        highlighted={t === 'search' && item.eventId === highlightId}
+        onManaged={onManaged}
+        expanded={expandedKey === key}
+        onExpandedChange={(next, source) => onExpandedChange(next ? key : null, source)}
+      />
+    )
+  }
+
   return (
-    <section ref={listRef} lang={locale} dir={dir(locale)} aria-labelledby="events-tab-title" className="flex flex-col gap-4">
-      <div className="flex items-center gap-2 pb-1">
+    <section ref={listRef} lang={locale} dir={dir(locale)} aria-labelledby="events-tab-title" className="flex flex-col">
+      {/* The heading sits above the tablist, so both tabs (Search and Calendar) are under it. */}
+      <div className="flex items-center gap-2 pb-3">
         <Calendar className="w-5 h-5 text-lime-700 flex-shrink-0" aria-hidden="true" />
         <h2 id="events-tab-title" ref={titleRef} tabIndex={-1} className="text-lg font-bold text-stone-900 rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700 focus-visible:ring-offset-2">
           {eventMemberT(locale, 'eventsTabTitle')}
         </h2>
       </div>
+      <SectionTabs
+        tabs={[
+          { id: 'search', label: communityT(locale, 'tabSearch'), icon: <Search className="h-4 w-4" aria-hidden="true" /> },
+          { id: 'calendar', label: communityT(locale, 'tabCalendar'), icon: <Calendar className="h-4 w-4" aria-hidden="true" /> },
+        ]}
+        selected={tab}
+        onSelect={onTabChange}
+        locale={locale}
+        idPrefix={EVENTS_TABS_ID}
+        label={communityT(locale, 'viewsLabel')}
+      />
 
       <p role="status" aria-live="polite" className="sr-only" data-testid="events-tab-status">
         {announcement}
@@ -202,68 +341,179 @@ export function EventsTabView({ state, locale, onRetry, onCheckedIn, titleRef, a
       <p role="status" aria-live="polite" className="sr-only" data-testid="events-tab-notice">
         {announce ? notice : ''}
       </p>
+      <p role="status" aria-live="polite" className="sr-only" data-testid="events-result-count">
+        {announce ? countText : ''}
+      </p>
 
-      {showMiss && (
-        <p aria-hidden="true" data-testid="events-focus-miss" className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-sm text-stone-700">
-          {eventMemberT(locale, 'focusNotListed')}
-        </p>
-      )}
+      <div {...tabPanelProps(EVENTS_TABS_ID, 'search', tab === 'search')} data-events-panel="search" className="flex flex-col gap-4 pt-3">
+        <SectionSearch
+          inputId="events-search"
+          label={communityT(locale, 'searchLabel')}
+          placeholder={communityT(locale, 'searchPlaceholder')}
+          value={query}
+          onChange={onQueryChange}
+          onFocus={onSearchFocus}
+        >
+          {chipsOpen && chips.length > 0 && (
+            <CategoryChips
+              label={communityT(locale, 'category')}
+              allLabel={communityT(locale, 'all')}
+              options={chips}
+              value={category}
+              onChange={onCategoryChange}
+              locale={locale}
+            />
+          )}
+        </SectionSearch>
 
-      {state.status === 'loading' && (
-        <div aria-hidden="true" className="flex flex-col items-center justify-center h-48 gap-3">
-          <Loader2 className="w-7 h-7 text-lime-700 animate-spin" aria-hidden="true" />
-          <p className="text-sm text-stone-600">{eventFormT(locale, 'loading')}</p>
-        </div>
-      )}
+        {countText && (
+          <p aria-hidden="true" className="text-sm text-stone-700" data-testid="events-count-visible">
+            {countText}
+          </p>
+        )}
 
-      {state.status === 'error' && (
-        <div className="flex flex-col items-center justify-center h-48 gap-3 p-6 text-center">
-          <AlertCircle className="w-7 h-7 text-red-700" aria-hidden="true" />
-          <p aria-hidden="true" className="text-sm text-stone-700">{eventFormT(locale, 'loadError')}</p>
-          <button
-            type="button"
-            onClick={onRetry}
-            className="min-h-6 min-w-6 px-3 py-1.5 rounded-lg text-sm font-semibold text-lime-800 underline underline-offset-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700 focus-visible:ring-offset-2"
-          >
-            {eventFormT(locale, 'retry')}
-          </button>
-        </div>
-      )}
+        {showMiss && (
+          <p aria-hidden="true" data-testid="events-focus-miss" className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-2 text-sm text-stone-700">
+            {eventMemberT(locale, 'focusNotListed')}
+          </p>
+        )}
 
-      {state.status === 'ready' && state.items.length === 0 && (
-        <div className="flex flex-col items-center justify-center h-48 gap-3 p-6 text-center">
-          <Calendar className="w-8 h-8 text-stone-400" aria-hidden="true" />
-          <p aria-hidden="true" className="text-sm text-stone-600 font-medium">{eventFormT(locale, 'eventsTabEmpty')}</p>
-        </div>
-      )}
+        {state.status === 'loading' && (
+          <div aria-hidden="true" className="flex flex-col items-center justify-center h-48 gap-3">
+            <Loader2 className="w-7 h-7 text-lime-700 animate-spin" aria-hidden="true" />
+            <p className="text-sm text-stone-600">{eventFormT(locale, 'loading')}</p>
+          </div>
+        )}
 
-      {state.status === 'ready' && state.items.length > 0 && (() => {
-        const grouped = groupEventsByVenueDay(state.items, now ?? state.loadedAt)
-        return GROUPS.filter((g) => grouped[g.key].length > 0).map((g) => (
-          <section key={g.key} aria-labelledby={`events-group-${g.key}`} className="flex flex-col gap-3">
-            <h3 id={`events-group-${g.key}`} className="text-sm font-semibold text-stone-600 uppercase tracking-wide">
-              {eventFormT(locale, g.label)}
+        {state.status === 'error' && (
+          <div className="flex flex-col items-center justify-center h-48 gap-3 p-6 text-center">
+            <AlertCircle className="w-7 h-7 text-red-700" aria-hidden="true" />
+            <p aria-hidden="true" className="text-sm text-stone-700">{eventFormT(locale, 'loadError')}</p>
+            <button
+              type="button"
+              data-control="retry"
+              onClick={onRetry}
+              className="min-h-11 min-w-6 px-4 rounded-lg text-sm font-semibold text-lime-800 underline underline-offset-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700 focus-visible:ring-offset-2"
+            >
+              {eventFormT(locale, 'retry')}
+            </button>
+          </div>
+        )}
+
+        {state.status === 'ready' && state.items.length === 0 && (
+          <div className="flex flex-col items-center justify-center h-48 gap-3 p-6 text-center">
+            <Calendar className="w-8 h-8 text-stone-500" aria-hidden="true" />
+            <p aria-hidden="true" className="text-sm text-stone-600 font-medium">{eventFormT(locale, 'eventsTabEmpty')}</p>
+          </div>
+        )}
+
+        {state.status === 'ready' && state.items.length > 0 && shown.length === 0 && (
+          <p className="py-6 text-center text-sm text-stone-700" data-testid="events-no-match">
+            {communityT(locale, 'noMatch')}
+          </p>
+        )}
+
+        {state.status === 'ready' && shown.length > 0 && (() => {
+          const grouped = groupEventsByVenueDay(shown, now ?? state.loadedAt)
+          return GROUPS.filter((g) => grouped[g.key].length > 0).map((g) => (
+            <section key={g.key} aria-labelledby={`events-group-${g.key}`} className="flex flex-col gap-3">
+              <h3 id={`events-group-${g.key}`} className="text-sm font-semibold text-stone-600 uppercase tracking-wide">
+                {eventFormT(locale, g.label)}
+              </h3>
+              <div className="grid gap-3 md:grid-cols-2">{grouped[g.key].map((item) => card(item, 'search'))}</div>
+            </section>
+          ))
+        })()}
+      </div>
+
+      <div {...tabPanelProps(EVENTS_TABS_ID, 'calendar', tab === 'calendar')} data-events-panel="calendar" className="flex flex-col gap-4 pt-3">
+        <EventsCalendar
+          calendar={calendar}
+          locale={locale}
+          chosenDay={chosenDay}
+          onChooseDay={onChooseDay}
+          onRetry={onCalendarRetry}
+          renderCard={(item) => card(item, 'calendar')}
+        />
+      </div>
+    </section>
+  )
+}
+
+/** The Calendar tab: the day strip and the day-by-day agenda of the same tiles. */
+function EventsCalendar({
+  calendar,
+  locale,
+  chosenDay,
+  onChooseDay,
+  onRetry,
+  renderCard,
+}: {
+  calendar: CalendarState
+  locale: Locale
+  chosenDay: string | null
+  onChooseDay: (day: string) => void
+  onRetry: () => void
+  renderCard: (item: EventCardItem) => React.ReactNode
+}) {
+  if (calendar.status === 'idle' || calendar.status === 'loading') {
+    return (
+      <div className="flex h-48 flex-col items-center justify-center gap-3" data-testid="events-calendar-loading">
+        <Loader2 className="h-7 w-7 animate-spin text-lime-700" aria-hidden="true" />
+        <p className="text-sm text-stone-600">{communityT(locale, 'calendarLoading')}</p>
+      </div>
+    )
+  }
+  if (calendar.status === 'error') {
+    return (
+      <div className="flex h-48 flex-col items-center justify-center gap-3 text-center">
+        <p role="alert" className="text-sm text-stone-700">{communityT(locale, 'calendarError')}</p>
+        <button type="button" data-control="retry" onClick={onRetry} className="min-h-11 px-4 rounded-lg text-sm font-semibold text-lime-800 underline underline-offset-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700">
+          {eventFormT(locale, 'retry')}
+        </button>
+      </div>
+    )
+  }
+  const withDates = new Set(calendar.days.map((d) => d.day))
+  return (
+    <>
+      <ul aria-label={communityT(locale, 'chooseDay')} className="flex gap-1 overflow-x-auto pb-1" data-testid="events-day-strip">
+        {stripDays(calendar.today, calendar.days).map((day) => (
+          <li key={day} className="shrink-0">
+            <button
+              type="button"
+              data-control="day"
+              data-day={day}
+              aria-pressed={chosenDay === day}
+              aria-current={day === calendar.today ? 'date' : undefined}
+              onClick={() => onChooseDay(day)}
+              className={`flex h-14 w-12 flex-col items-center justify-center rounded-xl text-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700 ${
+                chosenDay === day
+                  ? 'bg-[#4a5d23] text-white forced-colors:border-2 forced-colors:underline forced-colors:decoration-2'
+                  : 'text-stone-800 hover:bg-stone-100'
+              }`}
+            >
+              <span className="text-xs">{formatCalendarDate(day, locale, { weekday: 'short' })}</span>
+              <span className="font-bold">{formatCalendarDate(day, locale, { day: 'numeric' })}</span>
+              <span className="sr-only">{formatCalendarDate(day, locale, { month: 'short' })}</span>
+              <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${withDates.has(day) ? (chosenDay === day ? 'bg-white' : 'bg-[#4a5d23]') : 'bg-transparent'}`} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {calendar.days.length === 0 ? (
+        <p className="py-6 text-center text-sm text-stone-700">{communityT(locale, 'calendarEmpty')}</p>
+      ) : (
+        calendar.days.map((d) => (
+          <section key={d.day} aria-labelledby={`events-day-${d.day}`} className="flex flex-col gap-3">
+            <h3 id={`events-day-${d.day}`} tabIndex={-1} className="scroll-mt-24 rounded text-sm font-semibold uppercase tracking-wide text-stone-600 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700">
+              {formatCalendarDate(d.day, locale, { weekday: 'short', day: 'numeric', month: 'short' })}
             </h3>
-            {grouped[g.key].map((item) => (
-              <EventCard
-                key={item.eventId}
-                event={item}
-                locale={locale}
-                surface="events-tab"
-                headingLevel={4}
-                myStatus={state.checkin.statuses[item.occurrenceId] ?? 'none'}
-                anonymousClaimed={state.checkin.anonClaims.has(item.occurrenceId)}
-                onCheckedIn={onCheckedIn}
-                now={now}
-                viewerTz={viewerTz}
-                highlighted={item.eventId === highlightId}
-                onManaged={onManaged}
-              />
-            ))}
+            <div className="grid gap-3 md:grid-cols-2">{d.items.map(renderCard)}</div>
           </section>
         ))
-      })()}
-    </section>
+      )}
+    </>
   )
 }
 
@@ -298,11 +548,15 @@ export function EventsPanel({ onEventChanged }: {
       // One wide event per load (events.tab.load.complete / .error) covering the RPC and the
       // card loader (shared with the feed); the member sees the translated message, never the
       // database text.
-      const { items, checkin } = await withMetric('events.tab.load', { limit: UPCOMING_LIMIT }, async () => {
+      // at_cap: the list hit its row limit — the client-side search then cannot see every event,
+      // which is the signal that a server-side search is needed.
+      const attrs = { limit: UPCOMING_LIMIT, at_cap: false }
+      const { items, checkin } = await withMetric('events.tab.load', attrs, async () => {
         const { data, error } = await supabase
           .rpc('upcoming_events', { p_limit: UPCOMING_LIMIT })
           .abortSignal(AbortSignal.timeout(QUERY_TIMEOUT_MS))
         if (error) throw error
+        attrs.at_cap = (data?.length ?? 0) >= UPCOMING_LIMIT
         return loadEventCards(supabase, upcomingEventRefs((data ?? []) as UpcomingEventRow[]), {
           surface: 'events_tab',
           userId,
@@ -333,10 +587,11 @@ export function EventsPanel({ onEventChanged }: {
     return () => cancelAnimationFrame(id)
   }, [])
   const focusTitleAfterLoad = useRef(false)
+  const focusTitleRef = useRef<() => void>(() => titleRef.current?.focus())
   useEffect(() => {
     if (state.status !== 'loading' && focusTitleAfterLoad.current) {
       focusTitleAfterLoad.current = false
-      titleRef.current?.focus()
+      focusTitleRef.current()
     }
   }, [state.status])
 
@@ -356,7 +611,17 @@ export function EventsPanel({ onEventChanged }: {
     )
   }, [])
   const listRoot = useCallback(() => listRef.current, [])
-  const focusTitle = useCallback(() => titleRef.current?.focus(), [])
+
+  // Variant D's selected tab (the reload focus target depends on it).
+  const [tab, setTab] = useState<EventsTab>('search')
+  // The heading a reload moves focus to: the list title, or — in the Calendar — the selected tab.
+  const focusTitle = useCallback(() => {
+    if (tab === 'calendar') document.getElementById(tabId(EVENTS_TABS_ID, 'calendar'))?.focus()
+    else titleRef.current?.focus()
+  }, [tab])
+  useEffect(() => {
+    focusTitleRef.current = focusTitle
+  }, [focusTitle])
   const { notice, setNotice, onManaged } = useEventCardRefresh({
     supabase,
     surface: 'events_tab',
@@ -383,6 +648,109 @@ export function EventsPanel({ onEventChanged }: {
     setState({ status: 'loading' })
     void load()
   }, [load, setNotice])
+
+  // ---- Variant D: tabs, search, chips, one open tile, Calendar -----------------------------------
+  const [query, setQuery] = useState('')
+  // Filtering follows the deferred value (typing stays responsive); a cleared search applies at once.
+  const deferredQuery = useDeferredValue(query)
+  const filterQuery = query === '' ? '' : deferredQuery
+  // The count (and the search log row) follow the search once typing pauses.
+  const [settledQuery, setSettledQuery] = useState('')
+  useEffect(() => {
+    const id = setTimeout(() => setSettledQuery(query), query === '' ? 0 : 700)
+    return () => clearTimeout(id)
+  }, [query])
+  const [category, setCategory] = useState(ALL_CATEGORIES)
+  const [chipsOpen, setChipsOpen] = useState(false)
+  const [expandedKey, setExpandedKey] = useState<string | null>(null)
+  const [calendar, setCalendar] = useState<CalendarState>({ status: 'idle' })
+  const calendarFor = useRef<EventCardItem[] | null>(null)
+  const [chosenDay, setChosenDay] = useState<string | null>(null)
+
+  // One community.section.search row per settled, non-empty search: buckets only, never the text.
+  // Logged when the settled text changes, not when the list or the chip does (they are read
+  // through a ref).
+  const searchContext = useRef({ items: [] as EventCardItem[], category: ALL_CATEGORIES as string })
+  useEffect(() => {
+    searchContext.current = { items: state.status === 'ready' ? state.items : [], category }
+  }, [state, category])
+  useEffect(() => {
+    if (settledQuery.trim() === '') return
+    const { items, category: chip } = searchContext.current
+    logEvent('community.section.search', sectionSearchAttrs('events', settledQuery, filterEvents(items, settledQuery, chip).length))
+  }, [settledQuery])
+
+  const onTabChange = useCallback((next: EventsTab) => {
+    setTab((prev) => {
+      if (prev !== next) logEvent('nav.subtab.switch', { panel: 'events', subtab: next })
+      return next
+    })
+  }, [])
+  const onCategoryChange = useCallback((next: string) => {
+    setCategory(next)
+    logEvent('community.section.filter', { section: 'events', category: next })
+  }, [])
+  const onExpandedChange = useCallback((key: string | null, source: TileExpandSource) => {
+    setExpandedKey(key)
+    if (key) logEvent('community.tile.expand', { section: 'events', source })
+  }, [])
+
+  // The Calendar reads its dates when it is first shown, and again whenever the list changed.
+  const loadCalendar = useCallback(
+    async (items: EventCardItem[]) => {
+      calendarFor.current = items
+      setCalendar({ status: 'loading' })
+      const nowMs = Date.now()
+      try {
+        // at_cap: the read returned its row limit, so later dates may be missing from the calendar.
+        const attrs = { limit: CALENDAR_ROW_LIMIT, at_cap: false }
+        const rows = await withMetric('events.calendar.load', attrs, async () => {
+          const r = await loadCalendarOccurrences(supabase, items.map((i) => i.eventId), nowMs, QUERY_TIMEOUT_MS)
+          attrs.at_cap = r.length >= CALENDAR_ROW_LIMIT
+          return r
+        })
+        if (calendarFor.current !== items) return
+        const days = buildCalendarDays(items, rows, nowMs)
+        const shownIds = new Set(items.map((i) => i.occurrenceId))
+        const others = days.flatMap((d) => d.items).filter((i) => i.cancelledShown === null && !shownIds.has(i.occurrenceId))
+        const checkin = others.length
+          ? await loadCheckinState(supabase, { userId, isGuest: isAnonymous, occurrenceIds: others.map((i) => i.occurrenceId), surface: 'events_tab', timeoutMs: QUERY_TIMEOUT_MS })
+          : emptyCheckinState()
+        if (calendarFor.current !== items) return
+        const tz = items.find((i) => isKnownTimeZone(i.timeZone))?.timeZone ?? browserTimeZone()
+        setCalendar({ status: 'ready', days, checkin, today: venueDateKey(new Date(nowMs).toISOString(), tz) })
+      } catch (err) {
+        if (calendarFor.current !== items) return
+        logger.warn('events.calendar.load_failed', { code: (err as { code?: string })?.code ?? 'unknown' })
+        setCalendar({ status: 'error' })
+      }
+    },
+    [supabase, userId, isAnonymous],
+  )
+  useEffect(() => {
+    if (tab !== 'calendar' || state.status !== 'ready' || calendarFor.current === state.items) return
+    // The Calendar's read starts here (the tab was shown, or the list changed under it).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadCalendar(state.items)
+  }, [tab, state, loadCalendar])
+
+  const onChooseDay = useCallback(
+    (day: string) => {
+      setChosenDay(day)
+      if (calendar.status !== 'ready') return
+      logEvent('events.calendar.day', { offset_bucket: dayOffsetBucket(daysBetween(calendar.today, day)) })
+      // The chosen day's heading, or the next day that has dates.
+      const target = calendar.days.find((d) => d.day >= day)
+      const heading = target ? document.getElementById(`events-day-${target.day}`) : null
+      const smooth = !prefersReducedMotion(document.documentElement.dataset.motion, window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+      document.querySelector(`[data-day="${day}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: smooth ? 'smooth' : 'auto' })
+      if (heading) {
+        heading.scrollIntoView({ block: 'start', behavior: smooth ? 'smooth' : 'auto' })
+        heading.focus({ preventScroll: true })
+      }
+    },
+    [calendar],
+  )
 
   // Apply the server's check_in answer to that card in place (the list, the member's place and
   // focus stay); re-read only when the answer is unknown.
@@ -425,6 +793,11 @@ export function EventsPanel({ onEventChanged }: {
     setFocusMiss(false)
     setNotice('')
     setHighlightId(null)
+    // The event's card is in the Search tab's full list: show it, with no search or chip hiding it.
+    setTab('search')
+    setQuery('')
+    setSettledQuery('')
+    setCategory(ALL_CATEGORIES)
     if (reread) {
       setState({ status: 'loading' })
       void load()
@@ -456,7 +829,9 @@ export function EventsPanel({ onEventChanged }: {
       setFocusMiss(true)
       return
     }
-    const card = listRef.current?.querySelector<HTMLElement>(`[data-event-id="${CSS.escape(decision.eventId)}"]`)
+    // Its Search-tab tile opens (one open at a time) and takes focus.
+    setExpandedKey(`search:${decision.eventId}`)
+    const card = listRef.current?.querySelector<HTMLElement>(`[data-events-panel="search"] [data-event-id="${CSS.escape(decision.eventId)}"]`)
     if (!card) return
     const reduceMotion = prefersReducedMotion(
       document.documentElement.dataset.motion,
@@ -487,6 +862,22 @@ export function EventsPanel({ onEventChanged }: {
       listRef={listRef}
       onManaged={withFeedSync(onManaged, onEventChanged)}
       notice={notice}
+      tab={tab}
+      onTabChange={onTabChange}
+      query={query}
+      filterQuery={filterQuery}
+      settledQuery={settledQuery}
+      onQueryChange={setQuery}
+      category={category}
+      onCategoryChange={onCategoryChange}
+      chipsOpen={chipsOpen}
+      onSearchFocus={() => setChipsOpen(true)}
+      expandedKey={expandedKey}
+      onExpandedChange={onExpandedChange}
+      calendar={calendar}
+      chosenDay={chosenDay}
+      onChooseDay={onChooseDay}
+      onCalendarRetry={() => state.status === 'ready' && void loadCalendar(state.items)}
     />
   )
 }

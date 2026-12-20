@@ -44,8 +44,8 @@ describe('formatMessage', () => {
     expect(formatMessage(orgForms.orgFormMessages.hmn.orgDeactivated, { name: 'Food Shelf' })).toBe('Food Shelf raug kaw lawm.')
   })
 
-  it('the event-forms dictionary hands out this same function; org-forms no longer re-exports it (P6 W4)', () => {
-    expect(eventForms.formatMessage).toBe(formatMessage)
+  it('no dictionary re-exports it any more (org-forms P6 W4, event-forms sections PR-1)', () => {
+    expect('formatMessage' in eventForms).toBe(false)
     expect('formatMessage' in orgForms).toBe(false)
   })
 })
@@ -69,26 +69,13 @@ describe('one definition in the source tree', () => {
     expect(definers).toEqual(['lib/format-message.ts'])
   })
 
-  // The files the translation work was told to leave alone: the admin console and post-model.ts.
-  // Remove a row when its import is repointed; drop a dictionary's re-export when no row reads it
-  // (lib/i18n-org-forms.ts serves the first two below, lib/i18n-event-forms.ts the other four).
-  // P6 W1 repointed admin-shell.tsx.
-  const STILL_THROUGH_A_DICTIONARY = [
-    'app/(admin)/moderation/event-scheduler.tsx',
-    'app/(admin)/moderation/extend-series-button.tsx',
-    'components/feed/post-model.ts',
-  ]
-
-  it('every other file imports it from lib/format-message', () => {
+  // The last three importers (event-scheduler.tsx, extend-series-button.tsx, post-model.ts) were
+  // repointed in the sections PR-1 and the event-forms re-export removed.
+  it('every file imports it from lib/format-message', () => {
     const viaDictionary = files
-      .filter((f) => /import\s*(type\s*)?\{[^}]*\bformatMessage\b[^}]*\}\s*from\s*['"][^'"]*i18n-(event|org)-forms['"]/.test(read(f)))
+      .filter((f) => /import\s*(type\s*)?\{[^}]*\bformatMessage\b[^}]*\}\s*from\s*['"][^'"]*i18n-[\w-]+['"]/.test(read(f)))
       .map(rel)
-      .sort()
-    expect(viaDictionary).toEqual([...STILL_THROUGH_A_DICTIONARY].sort())
-  })
-
-  it('outside the admin console, only post-model.ts still reads it through a dictionary', () => {
-    expect(STILL_THROUGH_A_DICTIONARY.filter((f) => !f.startsWith('app/(admin)/'))).toEqual(['components/feed/post-model.ts'])
+    expect(viaDictionary).toEqual([])
   })
 })
 

@@ -261,8 +261,21 @@ export const EVENT_REGISTRY: Readonly<Record<string, readonly string[]>> = {
   'events.card.refresh_failed': ['code', 'surface'],
   'events.checkin_state.load_failed': ['code', 'part', 'surface'],
   'events.next_date.load_failed': ['code', 'surface'],
-  'events.tab.load.complete': ['limit'],
-  'events.tab.load.error': ['limit'],
+  // The Events section (docs/design/mobile/sections, variant D). at_cap: the list hit its row limit
+  // (server-side search is then needed); the check-in step's submit carries its window state and
+  // outcome; the Calendar's day pick carries only how far ahead the day is.
+  'events.calendar.day': ['offset_bucket'],
+  'events.calendar.load.complete': ['at_cap', 'limit'],
+  'events.calendar.load.error': ['at_cap', 'limit'],
+  'events.calendar.load_failed': ['code'],
+  'events.checkin.submit.complete': ['error_class', 'outcome', 'state'],
+  'events.checkin.submit.error': ['error_class', 'outcome', 'state'],
+  'events.tab.load.complete': ['at_cap', 'limit'],
+  'events.tab.load.error': ['at_cap', 'limit'],
+  // Community sections' shared kit: search carries buckets only (never the typed text).
+  'community.section.filter': ['category', 'section'],
+  'community.section.search': ['query_len_bucket', 'result_bucket', 'section'],
+  'community.tile.expand': ['section', 'source'],
   'federation.sync.error': ['peerId'],
   'federation.sync.trigger_failed': ['peerId'],
   'federation.sync.triggered': ['peerId', 'result'],

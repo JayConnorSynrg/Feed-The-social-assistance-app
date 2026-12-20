@@ -61,7 +61,7 @@ describe('computeCheckinButton', () => {
     expect(m.actionable).toBe(false)
   })
 
-  it('in window (none or early) → "I\'m here", confirms presence', () => {
+  it('in window (none or early) → "Check in", confirms presence', () => {
     for (const myStatus of ['none', 'early'] as const) {
       const m = computeCheckinButton({ status: 'upcoming', startsAtMs: start, endsAtMs: end, myStatus, nowMs: start + 5 * MIN })
       expect(m.kind).toBe('in_window')

@@ -76,6 +76,7 @@ export function miniReact(actual: ReactModule): ReactModule {
     useCallback: (fn: unknown, deps: Deps) => (current ? memo(() => fn, deps) : actual.useCallback(fn, deps)),
     useEffect: effect,
     useLayoutEffect: effect,
+    useDeferredValue: (v: unknown) => (current ? v : actual.useDeferredValue(v)),
     useId: () => (current ? slot(() => `mr-${Math.random().toString(36).slice(2, 8)}`).v : actual.useId()),
     useSyncExternalStore: (s: unknown, get: () => unknown, server?: () => unknown) =>
       current ? get() : actual.useSyncExternalStore(s, get, server),

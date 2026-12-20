@@ -35,7 +35,8 @@ import { createClient } from '@/lib/supabase/client'
 import { logger } from '@/lib/logger'
 import { useProfileLocale } from '@/hooks/use-profile-locale'
 import { dir, type Locale } from '@/lib/i18n'
-import { eventFormT, eventTypeColor, eventTypeLabel, formatMessage } from '@/lib/i18n-event-forms'
+import { eventFormT, eventTypeColor, eventTypeLabel } from '@/lib/i18n-event-forms'
+import { formatMessage } from '@/lib/format-message'
 import { browserTimeZone, dateTimeFormat, formatCalendarDate, formatEventWhen, venueDateKey } from '@/lib/event-time'
 import {
   canExtendSeries,

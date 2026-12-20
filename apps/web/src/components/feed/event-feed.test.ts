@@ -239,12 +239,17 @@ describe('timing / distance / check-in labels follow the viewer locale', () => {
     expect(distanceBucketLabel('unknown', 'fr')).toBeNull()
   })
   it('check-in button: every kind has a translation; an unknown kind keeps its English label', () => {
-    expect(checkinButtonLabel('in_window', "I'm here", 'es')).toBe('Ya llegué')
+    // Variant D: the in-window action reads "Check in" in every locale (was "I'm here").
+    expect(checkinButtonLabel('in_window', 'Check in', 'en')).toBe('Check in')
+    expect(checkinButtonLabel('in_window', 'Check in', 'es')).toBe('Registrarse')
+    expect(checkinButtonLabel('in_window', 'Check in', 'ar')).toBe('سجّل الحضور')
     expect(checkinButtonLabel('early', 'Check in early', 'zh')).toBe('提前签到')
     expect(checkinButtonLabel('mystery', 'Mystery', 'es')).toBe('Mystery')
   })
   it('the shared card renders those labels in the viewer locale, with readable contrast', () => {
-    expect(card.match(/checkinButtonLabel\(btn\.kind, btn\.label, locale\)/g)?.length).toBe(2)
+    // One label, used by both the button and the state pill.
+    expect(card.match(/checkinButtonLabel\(btn\.kind, btn\.label, locale\)/g)?.length).toBe(1)
+    expect(card.match(/\{buttonLabel\}/g)?.length).toBe(2)
     expect(card).not.toMatch(/\{btn\.label\}/)
     expect(card).toMatch(/distanceBucketLabel\(distanceBucket, locale\)/)
     expect(card).toMatch(/eventTimingLabel\(nowMs, startsAtMs, endsAtMs, locale\)/)

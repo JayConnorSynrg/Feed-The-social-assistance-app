@@ -119,7 +119,9 @@ describe('what the member sees', () => {
     expect(statusRegion(html)).toBe('That event isn&#x27;t in the upcoming list right now.')
     expect(html).toContain('data-testid="events-focus-miss"')
     // The list's region carries the line; the separate card-notice region is empty.
-    expect(html.match(/role="(status|alert)"/g)).toHaveLength(2)
+    // Three always-mounted regions: the list's, the card notice and the (empty, unfiltered) result count.
+    expect(html.match(/role="(status|alert)"/g)).toHaveLength(3)
+    expect(html).toMatch(/data-testid="events-result-count"><\/p>/)
     expect(html).toMatch(/data-testid="events-tab-notice"><\/p>/)
     expect(html).toContain(`data-event-id="${E1}"`)
     expect(html).not.toContain(EVENT_CARD_HIGHLIGHT)

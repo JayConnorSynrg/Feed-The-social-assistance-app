@@ -324,7 +324,7 @@ export function regionScrollsWithCard(panel: PanelType, subtab: unknown): boolea
 }
 
 // Valid panel names for URL hash routing (aliases included for deep-link init)
-const VALID_PANELS: PanelType[] = ['overview', 'chat', 'map', 'programs', 'feed', 'applications', 'documents', 'forms', 'settings', 'messages', 'wizard', 'petitions', 'events']
+const VALID_PANELS: PanelType[] = ['overview', 'chat', 'map', 'programs', 'feed', 'applications', 'documents', 'forms', 'settings', 'messages', 'wizard']
 
 // Resolve a panel key (the hash before any `?`) to a panel + optional subtab (+ optional deep-link
 // params). Alias keys (forms, messages, events, businesses, organizations, add-business) map to
