@@ -19,13 +19,18 @@
 // (useProfileLocale); the panel root carries that language and its direction. A business's own
 // name and description are shown as written (dir="auto", no page language). A failure whose text
 // came from the server or from lib/business-data.ts is English and is marked English.
+//
+// Variant D (docs/design/mobile/sections): the showcase is a search field that expands to the
+// category chips, a persistent result count, and B tiles — cover photo, open now, Call / Website in
+// the always-visible bar, Details expanding in place to hours, email and "Open full page"
+// (/s/business/[id]). The cover and hours come from one batched read each (lib/business-tile-data).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Leaf,
   Plus,
   MapPin,
-  ExternalLink,
+  Mail,
   Loader2,
   CheckCircle,
   ChevronDown,
@@ -58,6 +63,18 @@ import { ClientAdminEditLink } from '@/components/admin/client-admin-edit-link'
 import { ADMIN_EDIT_LINK_CLASS } from '@/components/admin/admin-edit-link'
 import { useGeolocation, calculateDistance } from '@/hooks/use-geolocation'
 import { usePanelContext } from '@/components/layout/feed-shell'
+import { BUSINESS_CATEGORY_VALUES } from '@/lib/business-vocab'
+import { fetchBusinessTileExtras, latestLoadSetter, NO_TILE_EXTRAS, type BusinessTileExtras } from '@/lib/business-tile-data'
+import { OpenNowPill } from '@/components/business/open-now-pill'
+import { hoursIntervalText, shareT, weekdayLongText, weekdayShortText } from '@/lib/i18n-share'
+import { communityT } from '@/lib/i18n-community-sections'
+import { SectionSearch } from '@/components/community/section-search'
+import { CategoryChips, chipOptions } from '@/components/community/category-chips'
+import { DirectoryTile, TILE_MEDIA_INITIAL_CLASS } from '@/components/community/directory-tile'
+import { TileLink } from '@/components/community/tile'
+import { useDirectorySection } from '@/components/community/use-directory-section'
+
+const businessCategoryOf = (b: Business): string | null => b.business_category
 import { Button } from '@/components/ui/button'
 import { CreateAccountPrompt } from '@/components/guest/create-account-prompt'
 import { logger } from '@/lib/logger'
@@ -218,12 +235,26 @@ export function BusinessesPanel() {
 
   const canSubmit = !!user && !isAnonymous
 
+  // Cover photo and hours per business: one batched read each, after the list (never one per tile).
+  const [extras, setExtras] = useState<Map<string, BusinessTileExtras>>(() => new Map())
+
+  // Request sequence for the extras: only the newest list load's photos / hours are applied.
+  const extrasSeq = useRef(0)
+
   const loadBusinesses = useCallback(async () => {
+    const applyExtras = latestLoadSetter(extrasSeq, setExtras)
     setLoading(true)
     setLoadError(null)
     try {
       const rows = await fetchApprovedBusinesses(supabase)
       setBusinesses(rows)
+      // Best effort: a failed read leaves the tiles without photo / hours (its metric logs the error).
+      void fetchBusinessTileExtras(
+        supabase,
+        rows.map((b) => b.id)
+      )
+        .then(applyExtras)
+        .catch(() => applyExtras(new Map()))
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : BUSINESS_LOAD_FAILED)
     } finally {
@@ -390,8 +421,19 @@ export function BusinessesPanel() {
   const submitFailure = phase.kind === 'error' ? businessFailure(phase.message, locale) : null
   const [beforeSubmitMessage, afterSubmitMessage] = splitMessage(t('submitError'), 'message')
 
+  const d = useDirectorySection('businesses', sorted, businessCategoryOf)
+  // Only categories some loaded row has; a business with no category is under "All" only.
+  const chips = chipOptions(
+    BUSINESS_CATEGORY_VALUES,
+    businesses.flatMap((b) => (b.business_category ? [b.business_category] : []))
+  ).map((v) => ({ value: v, label: businessCategoryLabel(v, locale) }))
+  const countText =
+    !loading && !loadFailure && d.filtering
+      ? formatMessage(communityT(locale, 'businessCount'), { n: d.settledCount, total: businesses.length })
+      : ''
+
   return (
-    <div lang={locale} dir={dir(locale)} className="h-full overflow-y-auto p-4 sm:p-6">
+    <div lang={locale} dir={dir(locale)} className="h-full overflow-y-auto p-1">
       <div className="mx-auto max-w-2xl space-y-5">
         {/* Header */}
         <div className="flex items-center justify-between gap-3">
@@ -400,14 +442,15 @@ export function BusinessesPanel() {
               <Leaf className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-lg font-bold text-stone-800">{t('title')}</h1>
+              <h2 className="text-lg font-bold text-stone-800">{t('title')}</h2>
               <p className="text-xs text-stone-500">{t('subtitle')}</p>
             </div>
           </div>
           {canSubmit && !showForm && (
             <Button
               size="sm"
-              className="bg-lime-700 hover:bg-lime-800 text-white"
+              data-control="add-business"
+              className="min-h-11 bg-lime-700 hover:bg-lime-800 text-white"
               onClick={() => {
                 setPhase({ kind: 'idle' })
                 setShowForm(true)
@@ -998,6 +1041,35 @@ export function BusinessesPanel() {
           </form>
         )}
 
+        <SectionSearch
+          inputId="businesses-search"
+          label={communityT(locale, 'searchBusinesses')}
+          placeholder={communityT(locale, 'searchPlaceholder')}
+          value={d.query}
+          onChange={d.setQuery}
+          onFocus={d.openChips}
+        >
+          {d.chipsOpen && chips.length > 0 && (
+            <CategoryChips
+              label={communityT(locale, 'category')}
+              allLabel={communityT(locale, 'all')}
+              options={chips}
+              value={d.category}
+              onChange={d.onCategoryChange}
+              locale={locale}
+            />
+          )}
+        </SectionSearch>
+        {/* The count is announced once typing pauses; the visible copy is not read twice. */}
+        <p role="status" aria-live="polite" className="sr-only" data-testid="businesses-result-count">
+          {countText}
+        </p>
+        {countText && (
+          <p aria-hidden="true" className="text-sm text-stone-700">
+            {countText}
+          </p>
+        )}
+
         {/* Showcase list */}
         {loading ? (
           <div role="status" className="flex items-center justify-center py-10 text-stone-600">
@@ -1017,49 +1089,99 @@ export function BusinessesPanel() {
           <div className="rounded-xl border border-dashed border-stone-300 py-10 text-center text-sm text-stone-500">
             {t('empty')} {canSubmit ? t('emptyAddFirst') : ''}
           </div>
+        ) : d.shown.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-stone-300 py-10 text-center text-sm text-stone-600">
+            {communityT(locale, 'noMatchBusinesses')}
+          </p>
         ) : (
-          <ul className="space-y-3">
-            {sorted.map((b) => {
+          <ul className="grid gap-3 md:grid-cols-2">
+            {d.shown.map((b) => {
               const label = labelFor(b)
               const addr = [b.city, b.state].filter(Boolean).join(', ')
+              const fullAddr = [b.address, b.city, b.state, b.zip_code].filter(Boolean).join(', ')
+              const extra = extras.get(b.id) ?? NO_TILE_EXTRAS
+              const expanded = d.expandedId === b.id
               return (
-                <li key={b.id} className="flex flex-col gap-1">
-                  <a
-                    href={`/s/business/${b.id}`}
-                    className="flex items-start gap-3 rounded-xl border border-stone-200 bg-white p-4 transition-colors hover:border-lime-300 hover:bg-lime-50/40"
-                  >
-                    {b.logo_url ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={b.logo_url}
-                        alt=""
-                        className="h-9 w-9 shrink-0 rounded-full border-2 border-white object-cover shadow-sm"
-                      />
-                    ) : (
-                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-white bg-[#0f766e] text-sm font-semibold uppercase text-white shadow-sm">
-                        {b.name.trim().charAt(0) || <Leaf className="h-4 w-4" />}
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        {/* Written by the business: its own direction, no page language. */}
-                        <h3 lang="" dir="auto" className="truncate font-semibold text-stone-800">{b.name}</h3>
-                        <ExternalLink className="h-4 w-4 shrink-0 text-stone-400" />
-                      </div>
-                      {b.description && (
-                        <p lang="" dir="auto" className="mt-0.5 line-clamp-2 text-sm text-stone-600">{b.description}</p>
-                      )}
-                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-500">
+                <li key={b.id} className={`flex flex-col gap-1 ${expanded ? 'md:col-span-2' : ''}`}>
+                  <DirectoryTile
+                    name={b.name}
+                    openHref={`/s/business/${b.id}`}
+                    phone={b.phone}
+                    website={b.website}
+                    locale={locale}
+                    expanded={expanded}
+                    onExpandedChange={(open, source) => d.onExpandedChange(open ? b.id : null, source)}
+                    cover={
+                      extra.coverUrl ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={extra.coverUrl} alt="" loading="lazy" className="h-32 w-full object-cover" data-testid="business-cover" />
+                      ) : undefined
+                    }
+                    avatar={
+                      b.logo_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={b.logo_url} alt="" className={`${TILE_MEDIA_INITIAL_CLASS} object-cover`} />
+                      ) : (
+                        <div className={`${TILE_MEDIA_INITIAL_CLASS} bg-[#0f766e]`}>{b.name.trim().charAt(0) || <Leaf className="h-4 w-4" />}</div>
+                      )
+                    }
+                    facts={
+                      <>
+                        {b.business_category && <span className="font-semibold text-stone-700">{businessCategoryLabel(b.business_category, locale)}</span>}
+                        <OpenNowPill hours={extra.hours} locale={locale} />
                         {addr && (
                           <span className="flex items-center gap-1">
-                            <MapPin className="h-3.5 w-3.5" />
+                            <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                             <span lang="" dir="auto">{addr}</span>
                           </span>
                         )}
                         {label && <span>{label}</span>}
-                      </div>
-                    </div>
-                  </a>
+                      </>
+                    }
+                    description={b.description}
+                    details={
+                      <>
+                        {fullAddr && fullAddr !== addr && (
+                          <p className="flex items-start gap-1.5 text-sm text-stone-800">
+                            <MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span lang="" dir="auto">{fullAddr}</span>
+                          </p>
+                        )}
+                        {b.email && (
+                          <TileLink
+                            href={`mailto:${b.email}`}
+                            control="email"
+                            label={shareT(locale, 'email')}
+                            itemName={b.name}
+                            icon={<Mail className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                          />
+                        )}
+                        {extra.hours.length > 0 && (
+                          <div>
+                            <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-700">{t('sectionHours')}</h4>
+                            <dl className="text-sm">
+                              {[0, 1, 2, 3, 4, 5, 6].map((day) => {
+                                const intervals = extra.hours
+                                  .filter((h) => h.day_of_week === day)
+                                  .map((h) => hoursIntervalText(h, locale))
+                                  .filter((x): x is string => x !== null)
+                                return (
+                                  <div key={day} className="flex flex-wrap justify-between gap-x-4 py-0.5 text-stone-800">
+                                    <dt>
+                                      <abbr title={weekdayLongText(day, locale)} className="no-underline">
+                                        {weekdayShortText(day, locale)}
+                                      </abbr>
+                                    </dt>
+                                    <dd className="text-end">{intervals.length > 0 ? intervals.join(', ') : t('hoursClosed')}</dd>
+                                  </div>
+                                )
+                              })}
+                            </dl>
+                          </div>
+                        )}
+                      </>
+                    }
+                  />
                   {/* Admins only (renders nothing for anyone else). A sibling of the row link, never
                       inside it: an <a> may not contain another <a>. */}
                   <ClientAdminEditLink

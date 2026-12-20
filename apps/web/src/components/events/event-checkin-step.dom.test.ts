@@ -132,7 +132,8 @@ describe('inline check-in on the Events tile', () => {
 
   it('Details expands the capacity and notes in place; the header tap does the same', () => {
     const details = q('[data-control="tile-details"]')!
-    expect(details.textContent).toContain('Details, Saturday Food Pantry')
+    // The exact accessible name: no space before the comma (aria-label, one string).
+    expect(details.getAttribute('aria-label')).toBe('Details, Saturday Food Pantry')
     expect(document.getElementById(details.getAttribute("aria-controls")!)!.hidden).toBe(true)
     act(() => (q('[data-tile-header] h4') as HTMLElement).click())
     expect(details.getAttribute('aria-expanded')).toBe('true')

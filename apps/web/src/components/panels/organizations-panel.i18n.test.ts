@@ -3,7 +3,7 @@
 //
 // A member whose language is set reads the Organizations sub-tab in that language. The REAL panel,
 // mounted through effects; only auth, the list reader and Supabase are faked.
-//   - heading, description, organization type and empty state in the member's language;
+//   - heading (h2 in the feed section), description, organization type and empty state in the member's language;
 //   - the panel root carries that language and its direction (Arabic: rtl);
 //   - an organization's own name and description keep their direction and take no page language;
 //   - a failed read shows FEED's sentence, never the server's text (which goes to the log).
@@ -75,7 +75,7 @@ describe('Organizations sub-tab in the member language', () => {
   it('vi: heading, description and the organization type are Vietnamese; the root is marked vi, ltr', async () => {
     const html = await render('vi')
     expect(html).toMatch(/^<div lang="vi" dir="ltr"/)
-    expect(html).toContain('>Tổ chức địa phương</h1>')
+    expect(html).toContain('>Tổ chức địa phương</h2>')
     expect(html).toContain('Ngân hàng thực phẩm, nơi tạm trú, phòng khám và các tổ chức cộng đồng gần bạn')
     expect(html).toContain('>Ngân hàng thực phẩm</span>')
     expect(html).not.toMatch(/Local Organizations|Food banks, shelters|>Food Bank</)
@@ -84,20 +84,20 @@ describe('Organizations sub-tab in the member language', () => {
   it('ar: Arabic copy and dir="rtl" on the root', async () => {
     const html = await render('ar')
     expect(html).toMatch(/^<div lang="ar" dir="rtl"/)
-    expect(html).toContain('>المنظمات المحلية</h1>')
+    expect(html).toContain('>المنظمات المحلية</h2>')
     expect(html).toContain('>بنك طعام</span>')
   })
 
   it('en: the English copy, marked en', async () => {
     const html = await render('en')
     expect(html).toMatch(/^<div lang="en" dir="ltr"/)
-    expect(html).toContain('>Local Organizations</h1>')
+    expect(html).toContain('>Local Organizations</h2>')
     expect(html).toContain('>Food bank</span>')
   })
 
   it("an organization's own name, description and place keep their direction and take no page language", async () => {
     const html = await render('es')
-    expect(html).toContain('<h3 lang="" dir="auto" class="truncate font-semibold text-stone-800">مطبخ الحي</h3>')
+    expect(html).toMatch(/<h3 id=\"[^\"]+\" lang=\"\" dir=\"auto\" class=\"truncate font-semibold text-stone-800\">مطبخ الحي<\/h3>/)
     expect(html).toMatch(/<p lang="" dir="auto"[^>]*>وجبات ساخنة كل يوم<\/p>/)
     expect(html).toContain('<span lang="" dir="auto">Rutland, VT</span>')
   })
@@ -105,7 +105,7 @@ describe('Organizations sub-tab in the member language', () => {
   it('is never handed to a translation function: a name or description that equals a stored type or a key is shown as written', async () => {
     state.rows = [row({ name: 'food_bank', description: 'loadFailed', org_type: 'clinic' })]
     const html = await render('es')
-    expect(html).toContain('<h3 lang="" dir="auto" class="truncate font-semibold text-stone-800">food_bank</h3>')
+    expect(html).toMatch(/<h3 id=\"[^\"]+\" lang=\"\" dir=\"auto\" class=\"truncate font-semibold text-stone-800\">food_bank<\/h3>/)
     expect(html).toMatch(/<p lang="" dir="auto"[^>]*>loadFailed<\/p>/)
     expect(html).not.toContain('Banco de alimentos')
     expect(html).not.toContain('No pudimos cargar')

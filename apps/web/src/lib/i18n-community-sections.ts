@@ -40,6 +40,20 @@ export interface CommunityMessages {
   /** A logged-out visitor opened the check-in step. */
   signInPrompt: string
   signIn: string
+  /** The Businesses / Organizations search fields' labels. */
+  searchBusinesses: string
+  searchOrganizations: string
+  /** "{n} of {total} businesses" / "… organizations" — the filtered counts. */
+  businessCount: string
+  organizationCount: string
+  noMatchBusinesses: string
+  noMatchOrganizations: string
+  /** The Organizations chip group's name. */
+  orgType: string
+  /** A tile's website link (visible text; the name adds ", <name>"). */
+  website: string
+  /** The expanded tile's link to the item's own /s page. */
+  openFullPage: string
 }
 
 export const communityMessages: Record<Locale, CommunityMessages> = {
@@ -62,6 +76,15 @@ export const communityMessages: Record<Locale, CommunityMessages> = {
     cancel: 'Cancel',
     signInPrompt: 'Sign in to check in to events.',
     signIn: 'Sign in',
+    searchBusinesses: 'Search businesses',
+    searchOrganizations: 'Search organizations',
+    businessCount: '{n} of {total} businesses',
+    organizationCount: '{n} of {total} organizations',
+    noMatchBusinesses: 'No businesses match your search.',
+    noMatchOrganizations: 'No organizations match your search.',
+    orgType: 'Type',
+    website: 'Website',
+    openFullPage: 'Open full page',
   },
   es: {
     viewsLabel: 'Vistas de eventos',
@@ -82,6 +105,15 @@ export const communityMessages: Record<Locale, CommunityMessages> = {
     cancel: 'Cancelar',
     signInPrompt: 'Inicie sesión para registrarse en los eventos.',
     signIn: 'Iniciar sesión',
+    searchBusinesses: 'Buscar negocios',
+    searchOrganizations: 'Buscar organizaciones',
+    businessCount: '{n} de {total} negocios',
+    organizationCount: '{n} de {total} organizaciones',
+    noMatchBusinesses: 'Ningún negocio coincide con su búsqueda.',
+    noMatchOrganizations: 'Ninguna organización coincide con su búsqueda.',
+    orgType: 'Tipo',
+    website: 'Sitio web',
+    openFullPage: 'Abrir página completa',
   },
   ht: {
     viewsLabel: 'Fason pou wè evènman yo',
@@ -102,6 +134,15 @@ export const communityMessages: Record<Locale, CommunityMessages> = {
     cancel: 'Anile',
     signInPrompt: 'Konekte pou w ka siyen nan evènman yo.',
     signIn: 'Konekte',
+    searchBusinesses: 'Chèche biznis',
+    searchOrganizations: 'Chèche òganizasyon',
+    businessCount: '{n} sou {total} biznis',
+    organizationCount: '{n} sou {total} òganizasyon',
+    noMatchBusinesses: 'Pa gen biznis ki koresponn ak rechèch ou.',
+    noMatchOrganizations: 'Pa gen òganizasyon ki koresponn ak rechèch ou.',
+    orgType: 'Kalite',
+    website: 'Sit entènèt',
+    openFullPage: 'Louvri tout paj la',
   },
   vi: {
     viewsLabel: 'Cách xem sự kiện',
@@ -122,6 +163,15 @@ export const communityMessages: Record<Locale, CommunityMessages> = {
     cancel: 'Hủy',
     signInPrompt: 'Đăng nhập để điểm danh tại sự kiện.',
     signIn: 'Đăng nhập',
+    searchBusinesses: 'Tìm doanh nghiệp',
+    searchOrganizations: 'Tìm tổ chức',
+    businessCount: '{n} trên {total} doanh nghiệp',
+    organizationCount: '{n} trên {total} tổ chức',
+    noMatchBusinesses: 'Không có doanh nghiệp nào khớp với tìm kiếm của bạn.',
+    noMatchOrganizations: 'Không có tổ chức nào khớp với tìm kiếm của bạn.',
+    orgType: 'Loại',
+    website: 'Trang web',
+    openFullPage: 'Mở trang đầy đủ',
   },
   ar: {
     viewsLabel: 'طرق عرض الفعاليات',
@@ -142,6 +192,15 @@ export const communityMessages: Record<Locale, CommunityMessages> = {
     cancel: 'إلغاء',
     signInPrompt: 'سجّل الدخول لتسجيل حضورك في الفعاليات.',
     signIn: 'تسجيل الدخول',
+    searchBusinesses: 'ابحث في الأعمال التجارية',
+    searchOrganizations: 'ابحث في المنظمات',
+    businessCount: '{n} من {total} من الأعمال التجارية',
+    organizationCount: '{n} من {total} من المنظمات',
+    noMatchBusinesses: 'لا توجد أعمال تجارية تطابق بحثك.',
+    noMatchOrganizations: 'لا توجد منظمات تطابق بحثك.',
+    orgType: 'النوع',
+    website: 'الموقع الإلكتروني',
+    openFullPage: 'افتح الصفحة الكاملة',
   },
   zh: {
     viewsLabel: '活动视图',
@@ -162,6 +221,15 @@ export const communityMessages: Record<Locale, CommunityMessages> = {
     cancel: '取消',
     signInPrompt: '登录后即可签到参加活动。',
     signIn: '登录',
+    searchBusinesses: '搜索商家',
+    searchOrganizations: '搜索组织',
+    businessCount: '{total} 个商家中的 {n} 个',
+    organizationCount: '{total} 个组织中的 {n} 个',
+    noMatchBusinesses: '没有与您的搜索匹配的商家。',
+    noMatchOrganizations: '没有与您的搜索匹配的组织。',
+    orgType: '类型',
+    website: '网站',
+    openFullPage: '打开完整页面',
   },
   so: {
     viewsLabel: 'Hababka dhacdooyinka loo eego',
@@ -182,6 +250,15 @@ export const communityMessages: Record<Locale, CommunityMessages> = {
     cancel: 'Jooji',
     signInPrompt: 'Gal si aad isu diiwaangeliso dhacdooyinka.',
     signIn: 'Gal',
+    searchBusinesses: 'Raadi ganacsiyada',
+    searchOrganizations: 'Raadi ururrada',
+    businessCount: '{n} ka mid ah {total} ganacsi',
+    organizationCount: '{n} ka mid ah {total} urur',
+    noMatchBusinesses: 'Ma jiro ganacsi u dhigma raadintaada.',
+    noMatchOrganizations: 'Ma jiro urur u dhigma raadintaada.',
+    orgType: 'Nooca',
+    website: 'Bogga internetka',
+    openFullPage: 'Fur bogga oo dhan',
   },
   fr: {
     viewsLabel: 'Affichages des événements',
@@ -202,6 +279,15 @@ export const communityMessages: Record<Locale, CommunityMessages> = {
     cancel: 'Annuler',
     signInPrompt: 'Connectez-vous pour vous enregistrer aux événements.',
     signIn: 'Se connecter',
+    searchBusinesses: 'Rechercher des commerces',
+    searchOrganizations: 'Rechercher des organisations',
+    businessCount: '{n} sur {total} commerces',
+    organizationCount: '{n} sur {total} organisations',
+    noMatchBusinesses: 'Aucun commerce ne correspond à votre recherche.',
+    noMatchOrganizations: 'Aucune organisation ne correspond à votre recherche.',
+    orgType: 'Type',
+    website: 'Site web',
+    openFullPage: 'Ouvrir la page complète',
   },
   pt: {
     viewsLabel: 'Visualizações de eventos',
@@ -222,6 +308,15 @@ export const communityMessages: Record<Locale, CommunityMessages> = {
     cancel: 'Cancelar',
     signInPrompt: 'Entre para registrar sua chegada nos eventos.',
     signIn: 'Entrar',
+    searchBusinesses: 'Pesquisar negócios',
+    searchOrganizations: 'Pesquisar organizações',
+    businessCount: '{n} de {total} negócios',
+    organizationCount: '{n} de {total} organizações',
+    noMatchBusinesses: 'Nenhum negócio corresponde à sua pesquisa.',
+    noMatchOrganizations: 'Nenhuma organização corresponde à sua pesquisa.',
+    orgType: 'Tipo',
+    website: 'Site',
+    openFullPage: 'Abrir página completa',
   },
   ru: {
     viewsLabel: 'Режимы просмотра событий',
@@ -242,6 +337,15 @@ export const communityMessages: Record<Locale, CommunityMessages> = {
     cancel: 'Отмена',
     signInPrompt: 'Войдите, чтобы отмечаться на событиях.',
     signIn: 'Войти',
+    searchBusinesses: 'Поиск предприятий',
+    searchOrganizations: 'Поиск организаций',
+    businessCount: '{n} из {total} предприятий',
+    organizationCount: '{n} из {total} организаций',
+    noMatchBusinesses: 'Нет предприятий, соответствующих вашему запросу.',
+    noMatchOrganizations: 'Нет организаций, соответствующих вашему запросу.',
+    orgType: 'Тип',
+    website: 'Сайт',
+    openFullPage: 'Открыть полную страницу',
   },
   ko: {
     viewsLabel: '행사 보기 방식',
@@ -262,6 +366,15 @@ export const communityMessages: Record<Locale, CommunityMessages> = {
     cancel: '취소',
     signInPrompt: '로그인하면 행사에 체크인할 수 있습니다.',
     signIn: '로그인',
+    searchBusinesses: '업체 검색',
+    searchOrganizations: '단체 검색',
+    businessCount: '업체 {total}곳 중 {n}곳',
+    organizationCount: '단체 {total}곳 중 {n}곳',
+    noMatchBusinesses: '검색과 일치하는 업체가 없습니다.',
+    noMatchOrganizations: '검색과 일치하는 단체가 없습니다.',
+    orgType: '유형',
+    website: '웹사이트',
+    openFullPage: '전체 페이지 열기',
   },
   tl: {
     viewsLabel: 'Mga view ng event',
@@ -282,6 +395,15 @@ export const communityMessages: Record<Locale, CommunityMessages> = {
     cancel: 'Kanselahin',
     signInPrompt: 'Mag-sign in para makapag-check in sa mga event.',
     signIn: 'Mag-sign in',
+    searchBusinesses: 'Maghanap ng negosyo',
+    searchOrganizations: 'Maghanap ng organisasyon',
+    businessCount: '{n} sa {total} negosyo',
+    organizationCount: '{n} sa {total} organisasyon',
+    noMatchBusinesses: 'Walang negosyong tumutugma sa iyong paghahanap.',
+    noMatchOrganizations: 'Walang organisasyong tumutugma sa iyong paghahanap.',
+    orgType: 'Uri',
+    website: 'Website',
+    openFullPage: 'Buksan ang buong pahina',
   },
   am: {
     viewsLabel: 'የዝግጅት እይታዎች',
@@ -302,6 +424,15 @@ export const communityMessages: Record<Locale, CommunityMessages> = {
     cancel: 'ሰርዝ',
     signInPrompt: 'በዝግጅቶች ላይ ለመመዝገብ ይግቡ።',
     signIn: 'ግባ',
+    searchBusinesses: 'ንግዶችን ይፈልጉ',
+    searchOrganizations: 'ድርጅቶችን ይፈልጉ',
+    businessCount: 'ከ{total} ንግዶች {n}',
+    organizationCount: 'ከ{total} ድርጅቶች {n}',
+    noMatchBusinesses: 'ከፍለጋዎ ጋር የሚዛመድ ንግድ የለም።',
+    noMatchOrganizations: 'ከፍለጋዎ ጋር የሚዛመድ ድርጅት የለም።',
+    orgType: 'ዓይነት',
+    website: 'ድረ-ገጽ',
+    openFullPage: 'ሙሉውን ገጽ ክፈት',
   },
   hmn: {
     viewsLabel: 'Txoj kev saib cov xwm txheej',
@@ -322,6 +453,15 @@ export const communityMessages: Record<Locale, CommunityMessages> = {
     cancel: 'Tso tseg',
     signInPrompt: 'Nkag mus kom sau npe tuaj koom cov xwm txheej.',
     signIn: 'Nkag mus',
+    searchBusinesses: 'Nrhiav cov lag luam',
+    searchOrganizations: 'Nrhiav cov koom haum',
+    businessCount: '{n} ntawm {total} cov lag luam',
+    organizationCount: '{n} ntawm {total} cov koom haum',
+    noMatchBusinesses: 'Tsis muaj lag luam twg phim koj qhov kev nrhiav.',
+    noMatchOrganizations: 'Tsis muaj koom haum twg phim koj qhov kev nrhiav.',
+    orgType: 'Hom',
+    website: 'Lub vev xaib',
+    openFullPage: 'Qhib tag nrho nplooj ntawv',
   },
 }
 

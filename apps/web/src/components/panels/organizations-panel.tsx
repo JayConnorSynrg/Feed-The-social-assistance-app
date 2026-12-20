@@ -9,14 +9,18 @@
 // BusinessesPanel showcase surface exactly (bucketed-distance sort via the shared haversine
 // calculateDistance + the server distance-bucket vocabulary — no new distance formula), but has NO
 // submit form: organizations are created through the platform-admin intake, never member-submitted, so
-// this panel only lists them. Each row links to the org's public /s/organization/[id] page.
-// Platform admins also get an "Add organization" link into the admin setup panel.
+// this panel only lists them. Platform admins also get an "Add organization" link into the admin
+// setup panel.
+//
+// Variant D (docs/design/mobile/sections): a search field that expands to the type chips, a
+// persistent result count, and B tiles — Call and Website in the always-visible bar when the row has
+// them, Details expanding in place to the address, email and "Open full page" (/s/organization/[id]).
 //
 // Distance origin follows the map panel: device GPS only when the user opted in to location
 // sharing (requested once on mount), otherwise the profile's stored lat/lng.
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Building2, MapPin, ExternalLink, Loader2, Plus } from 'lucide-react'
+import { Building2, Mail, MapPin, Loader2, Plus } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { useGeolocation, calculateDistance } from '@/hooks/use-geolocation'
 import { logger } from '@/lib/logger'
@@ -35,6 +39,17 @@ import { feedChromeT } from '@/lib/i18n-feed-chrome'
 import { orgTypeKey } from '@/components/org-form/org-labels'
 import { ClientAdminEditLink } from '@/components/admin/client-admin-edit-link'
 import { ADMIN_EDIT_LINK_CLASS } from '@/components/admin/admin-edit-link'
+import { NON_BUSINESS_ORG_TYPES } from '@/lib/org-vocab'
+import { communityT } from '@/lib/i18n-community-sections'
+import { shareT } from '@/lib/i18n-share'
+import { formatMessage } from '@/lib/format-message'
+import { SectionSearch } from '@/components/community/section-search'
+import { CategoryChips, chipOptions } from '@/components/community/category-chips'
+import { DirectoryTile, TILE_MEDIA_INITIAL_CLASS } from '@/components/community/directory-tile'
+import { TileLink } from '@/components/community/tile'
+import { useDirectorySection } from '@/components/community/use-directory-section'
+
+const orgTypeOf = (o: Organization): string | null => o.org_type
 
 export function OrganizationsPanel() {
   const { position, getCurrentPosition } = useGeolocation()
@@ -104,8 +119,18 @@ export function OrganizationsPanel() {
     [origin, locale]
   )
 
+  const d = useDirectorySection('organizations', sorted, orgTypeOf)
+  const chips = chipOptions(NON_BUSINESS_ORG_TYPES, organizations.map((o) => o.org_type)).map((v) => ({
+    value: v,
+    label: orgFormT(locale, orgTypeKey(v)),
+  }))
+  const countText =
+    !loading && !loadError && d.filtering
+      ? formatMessage(communityT(locale, 'organizationCount'), { n: d.settledCount, total: organizations.length })
+      : ''
+
   return (
-    <div lang={locale} dir={dir(locale)} className="h-full overflow-y-auto p-4 sm:p-6">
+    <div lang={locale} dir={dir(locale)} className="h-full overflow-y-auto p-1">
       <div className="mx-auto max-w-2xl space-y-5">
         {/* Header */}
         <div className="flex flex-wrap items-center gap-2">
@@ -113,7 +138,7 @@ export function OrganizationsPanel() {
             <Building2 className="h-5 w-5" />
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="text-lg font-bold text-stone-800">{orgsT(locale, 'title')}</h1>
+            <h2 className="text-lg font-bold text-stone-800">{orgsT(locale, 'title')}</h2>
             <p className="text-xs text-stone-500">{orgsT(locale, 'subtitle')}</p>
           </div>
           {canCreateOrganizations(tier) && (
@@ -121,13 +146,43 @@ export function OrganizationsPanel() {
               href="/moderation?tab=organizations&org=new"
               lang={locale}
               dir={dir(locale)}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-brand px-3 text-sm font-medium text-white hover:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+              data-control="add-org"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-brand px-3 text-sm font-medium text-white hover:bg-brand-hover focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700 focus-visible:ring-offset-2"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               {orgFormT(locale, 'addOrganization')}
             </a>
           )}
         </div>
+
+        <SectionSearch
+          inputId="organizations-search"
+          label={communityT(locale, 'searchOrganizations')}
+          placeholder={communityT(locale, 'searchPlaceholder')}
+          value={d.query}
+          onChange={d.setQuery}
+          onFocus={d.openChips}
+        >
+          {d.chipsOpen && chips.length > 0 && (
+            <CategoryChips
+              label={communityT(locale, 'orgType')}
+              allLabel={communityT(locale, 'all')}
+              options={chips}
+              value={d.category}
+              onChange={d.onCategoryChange}
+              locale={locale}
+            />
+          )}
+        </SectionSearch>
+        {/* The count is announced once typing pauses; the visible copy is not read twice. */}
+        <p role="status" aria-live="polite" className="sr-only" data-testid="organizations-result-count">
+          {countText}
+        </p>
+        {countText && (
+          <p aria-hidden="true" className="text-sm text-stone-700">
+            {countText}
+          </p>
+        )}
 
         {/* Showcase list */}
         {loading ? (
@@ -143,43 +198,63 @@ export function OrganizationsPanel() {
           <div className="rounded-xl border border-dashed border-stone-300 py-10 text-center text-sm text-stone-500">
             {orgsT(locale, 'empty')}
           </div>
+        ) : d.shown.length === 0 ? (
+          <p className="rounded-xl border border-dashed border-stone-300 py-10 text-center text-sm text-stone-600">
+            {communityT(locale, 'noMatchOrganizations')}
+          </p>
         ) : (
-          <ul className="space-y-3">
-            {sorted.map((o) => {
+          <ul className="grid gap-3 md:grid-cols-2">
+            {d.shown.map((o) => {
               const label = labelFor(o)
               const addr = [o.city, o.state].filter(Boolean).join(', ')
+              const fullAddr = [o.address, o.city, o.state, o.zip_code].filter(Boolean).join(', ')
+              const expanded = d.expandedId === o.id
               return (
-                <li key={o.id} className="flex flex-col gap-1">
-                  <a
-                    href={`/s/organization/${o.id}`}
-                    className="flex items-start gap-3 rounded-xl border border-stone-200 bg-white p-4 transition-colors hover:border-org/40 hover:bg-org/5"
-                  >
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 border-white bg-org text-sm font-semibold uppercase text-white shadow-sm">
-                      {o.name.trim().charAt(0) || <Building2 className="h-4 w-4" />}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        {/* Written by the organization: its own direction, no page language. */}
-                        <h3 lang="" dir="auto" className="truncate font-semibold text-stone-800">{o.name}</h3>
-                        <ExternalLink className="h-4 w-4 shrink-0 text-stone-400" />
-                      </div>
-                      {o.description && (
-                        <p lang="" dir="auto" className="mt-0.5 line-clamp-2 text-sm text-stone-600">{o.description}</p>
-                      )}
-                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-500">
-                        <span className="rounded-full bg-org/10 px-2 py-0.5 font-medium text-org">
+                <li key={o.id} className={`flex flex-col gap-1 ${expanded ? 'md:col-span-2' : ''}`}>
+                  <DirectoryTile
+                    name={o.name}
+                    openHref={`/s/organization/${o.id}`}
+                    phone={o.phone}
+                    website={o.website}
+                    locale={locale}
+                    expanded={expanded}
+                    onExpandedChange={(open, source) => d.onExpandedChange(open ? o.id : null, source)}
+                    avatar={<div className={`${TILE_MEDIA_INITIAL_CLASS} bg-org`}>{o.name.trim().charAt(0) || <Building2 className="h-4 w-4" />}</div>}
+                    facts={
+                      <>
+                        <span className="rounded-full bg-org/10 px-2 py-0.5 font-medium text-org forced-colors:border">
                           {orgFormT(locale, orgTypeKey(o.org_type))}
                         </span>
                         {addr && (
                           <span className="flex items-center gap-1">
-                            <MapPin className="h-3.5 w-3.5" />
+                            <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                             <span lang="" dir="auto">{addr}</span>
                           </span>
                         )}
                         {label && <span>{label}</span>}
-                      </div>
-                    </div>
-                  </a>
+                      </>
+                    }
+                    description={o.description}
+                    details={
+                      <>
+                        {fullAddr && fullAddr !== addr && (
+                          <p className="flex items-start gap-1.5 text-sm text-stone-800">
+                            <MapPin className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                            <span lang="" dir="auto">{fullAddr}</span>
+                          </p>
+                        )}
+                        {o.email && (
+                          <TileLink
+                            href={`mailto:${o.email}`}
+                            control="email"
+                            label={shareT(locale, 'email')}
+                            itemName={o.name}
+                            icon={<Mail className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                          />
+                        )}
+                      </>
+                    }
+                  />
                   {/* Admins only: platform admins, and admins of this organization. A sibling of the row
                       link, never inside it: an <a> may not contain another <a>. */}
                   <ClientAdminEditLink

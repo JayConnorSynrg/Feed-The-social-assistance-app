@@ -4,7 +4,7 @@
 // A member whose language is set reads the Businesses sub-tab — the showcase and the "Add a local
 // business" form — in that language. The REAL panel, mounted through its effects; only auth, the
 // data layer and the uploader are faked.
-//   - heading, form labels, section titles, options, weekday names and buttons in the member's
+//   - heading (h2 in the feed section), form labels, section titles, options, weekday names and buttons in the member's
 //     language; the root marked with it (Arabic: rtl);
 //   - category, cost model and attribute labels come from the stored values' one translation;
 //   - a business's own name, description and place keep their direction, no page language;
@@ -99,7 +99,7 @@ describe('Businesses sub-tab in the member language', () => {
   it('es: heading, form, sections, options, weekdays and buttons; root marked es, ltr', async () => {
     const { html } = await panel('es')
     expect(html).toMatch(/^<div lang="es" dir="ltr"/)
-    expect(html).toContain('>Negocios locales</h1>')
+    expect(html).toContain('>Negocios locales</h2>')
     expect(html).toContain('aria-label="Enviar un negocio local"')
     expect(html).toContain('>Añadir un negocio local</h2>')
     expect(html).toMatch(/<label for="biz-name"[^>]*>Nombre del negocio <span/)
@@ -123,7 +123,7 @@ describe('Businesses sub-tab in the member language', () => {
     state.language = 'ar'
     const closed = renderToStaticMarkup(h(BusinessesPanel))
     expect(closed).toMatch(/^<div lang="ar" dir="rtl"/)
-    expect(closed).toContain('>الأعمال التجارية المحلية</h1>')
+    expect(closed).toContain('>الأعمال التجارية المحلية</h2>')
     const { html } = await panel('ar')
     expect(html).toContain('>ساعات العمل</span>')
     const src = readFileSync(fileURLToPath(new URL('./businesses-panel.tsx', import.meta.url)), 'utf8')
@@ -160,7 +160,7 @@ describe('Businesses sub-tab in the member language', () => {
 describe('member-written text', () => {
   it("a business's own name, description and place keep their direction and take no page language", async () => {
     const { html } = await panel('en')
-    expect(html).toContain('<h3 lang="" dir="auto" class="truncate font-semibold text-stone-800">مخبز الحي</h3>')
+    expect(html).toMatch(/<h3 id=\"[^\"]+\" lang=\"\" dir=\"auto\" class=\"truncate font-semibold text-stone-800\">مخبز الحي<\/h3>/)
     expect(html).toMatch(/<p lang="" dir="auto"[^>]*>خبز طازج كل صباح<\/p>/)
     expect(html).toContain('<span lang="" dir="auto">Winooski, VT</span>')
   })
@@ -169,7 +169,7 @@ describe('member-written text', () => {
     // A business named, word for word, like this panel's own failure codes.
     state.rows = [row({ name: 'load_failed', description: 'upload_failed' })]
     const { html } = await panel('ko')
-    expect(html).toContain('<h3 lang="" dir="auto" class="truncate font-semibold text-stone-800">load_failed</h3>')
+    expect(html).toMatch(/<h3 id=\"[^\"]+\" lang=\"\" dir=\"auto\" class=\"truncate font-semibold text-stone-800\">load_failed<\/h3>/)
     expect(html).toMatch(/<p lang="" dir="auto"[^>]*>upload_failed<\/p>/)
     expect(html).not.toContain('업체를 불러오지 못했습니다')
     expect(html).not.toContain('업로드하지 못했습니다')
