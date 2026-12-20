@@ -447,13 +447,16 @@ describe('variant D: search, cause chips, count and the guest prompt', () => {
     expect(out).toMatch(/<a href="\/login" data-control="signin-prompt"[^>]*>Sign in<\/a>/)
   })
 
-  it('a member: Sign and Details in the bar; the summary, signing-as and retention notice sit in the Details region', () => {
+  it('a member: Sign and Details in the bar; signing-as and the retention notice sit next to Sign, outside Details', () => {
     const html = render('en')
     expect(html).toMatch(/data-testid="sign-p1"/)
     expect(html).toMatch(/aria-expanded="false" aria-controls="([^"]+)"[^>]*aria-label="Details, /)
     const region = html.match(/<div id="[^"]+" hidden=""[^>]*>([\s\S]*?)<\/div><\/article>/)?.[1] ?? ''
-    expect(region).toContain('Signing as')
-    expect(region).toContain('Your name, the date')
+    expect(region).not.toContain('Signing as')
+    expect(region).not.toContain('Your name, the date')
+    const disclosure = html.match(/<div data-testid="sign-disclosure-p1"[^>]*>([\s\S]*?)<\/div>/)?.[1] ?? ''
+    expect(disclosure).toContain('Signing as')
+    expect(disclosure).toContain('Your name, the date')
   })
 
   it('FeedPanel hands the Petitions section its own usePetitions() result', () => {

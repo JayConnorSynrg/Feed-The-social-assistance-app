@@ -22,7 +22,7 @@
  * language).
  */
 
-import React, { useState, useCallback, useId, useMemo, useRef } from 'react'
+import React, { useState, useCallback, useEffect, useId, useMemo, useRef } from 'react'
 import { ScrollText, CheckCircle2, Loader2, AlertCircle, X, ChevronDown, Lock } from 'lucide-react'
 import { useAuth } from '@/hooks/use-auth'
 import type { PetitionWithMeta, PetitionsState } from '@/hooks/use-petitions'
@@ -99,6 +99,9 @@ interface PetitionTileProps {
   locale: Locale
 }
 
+/** How long the shared Sign / Withdraw button ignores taps after it flips (a double-tap interval). */
+const ACTION_SETTLE_MS = 600
+
 function PetitionTile({
   petition,
   canSign,
@@ -128,6 +131,20 @@ function PetitionTile({
   // or a reverted failure) focus stays on the same element instead of dropping to the page body.
   const action: 'sign' | 'withdraw' | null = !canSign ? null : !petition.hasSigned ? 'sign' : petition.isLocked ? null : 'withdraw'
   const toggle = (source: DirectoryExpandSource) => onExpandedChange(!expanded, source)
+  // Sign and Withdraw share the focused button, so a double tap whose first tap settles fast would
+  // sign and then withdraw. After the action flips, the button ignores taps for a short window.
+  const [seenAction, setSeenAction] = useState(action)
+  const [settling, setSettling] = useState(false)
+  if (seenAction !== action) {
+    setSeenAction(action)
+    if (seenAction && action) setSettling(true)
+  }
+  useEffect(() => {
+    if (!settling) return
+    const t = setTimeout(() => setSettling(false), ACTION_SETTLE_MS)
+    return () => clearTimeout(t)
+  }, [settling])
+  const actionBlocked = isSigning || settling
 
   return (
     <article
@@ -195,6 +212,21 @@ function PetitionTile({
         )}
       </div>
 
+      {/* What a signature records, always visible next to Sign (never behind Details): the sign
+          route stores this as the text shown to and agreed to by the signer. */}
+      {action === 'sign' && (
+        <div data-testid={`sign-disclosure-${petition.id}`} className="flex flex-col gap-1 px-4 pb-2">
+          {signerDisplayName && (
+            <p className="text-xs text-stone-600">
+              {beforeName}
+              <span lang="" dir="auto" className="font-medium text-stone-700">{signerDisplayName}</span>
+              {afterName}
+            </p>
+          )}
+          <p className="text-xs text-stone-600 leading-snug">{petitionsT(locale, 'retentionNotice')}</p>
+        </div>
+      )}
+
       <TileActionBar>
         {action && (
           <button
@@ -204,9 +236,9 @@ function PetitionTile({
             data-testid={`${action}-${petition.id}`}
             aria-label={petitionActionName(locale, action, petition.title)}
             // aria-disabled, not disabled: a disabled button drops the focus it holds to the page body.
-            aria-disabled={isSigning || undefined}
+            aria-disabled={actionBlocked || undefined}
             onClick={() => {
-              if (isSigning) return
+              if (actionBlocked) return
               if (action === 'sign') onSign(petition.id)
               else onWithdraw(petition.id)
             }}
@@ -249,16 +281,6 @@ function PetitionTile({
           <p className="text-sm text-stone-700 leading-relaxed" lang="" dir="auto">
             {petition.summary}
           </p>
-        )}
-        {action === 'sign' && signerDisplayName && (
-          <p className="text-xs text-stone-600">
-            {beforeName}
-            <span lang="" dir="auto" className="font-medium text-stone-700">{signerDisplayName}</span>
-            {afterName}
-          </p>
-        )}
-        {action === 'sign' && (
-          <p className="text-xs text-stone-600 leading-snug">{petitionsT(locale, 'retentionNotice')}</p>
         )}
       </div>
     </article>

@@ -7,7 +7,8 @@
 // it); a search filters the tiles with a persistent result count; focusing it shows the cause
 // chips; a chip filters; All / Signed switches the view; Details opens the tile in place with focus
 // kept on it; Sign is shown as the sign-in prompt (no Sign button); the FAQ opens. No sideways
-// scroll; primary targets ≥44px, every target ≥24px; Arabic runs right-to-left.
+// scroll; primary targets ≥44px, every target ≥24px; Arabic runs right-to-left. A signed-in member
+// (session + profile route-mocked) sees "Signing as" and the retention notice next to Sign on load.
 import { test, expect, type Page } from '@playwright/test'
 
 const PHONES = [
@@ -181,6 +182,52 @@ for (const viewport of PHONES) {
     test.use({ viewport, isMobile: true, hasTouch: true })
     test('search, chip, All / Signed, Details, sign-in prompt, FAQ; no second load', async ({ page }) => {
       await journey(page, true)
+    })
+  })
+}
+
+// A signed-in member, with the session and profile route-mocked in the browser (no sign-in, zero
+// writes): what a signature records is visible on load next to Sign, with Details still closed.
+async function mockMember(page: Page) {
+  const ref = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!).hostname.split('.')[0]
+  const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url')
+  const exp = Math.floor(Date.now() / 1000) + 3600
+  const user = {
+    id: '99999999-9999-4999-8999-999999999999', aud: 'authenticated', role: 'authenticated', email: 'member@example.test',
+    is_anonymous: false, app_metadata: { provider: 'email' }, user_metadata: {}, created_at: '2026-12-01T00:00:00Z',
+  }
+  const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: user.id, role: 'authenticated', aud: 'authenticated', exp, is_anonymous: false })}.x`
+  const session = { access_token: token, token_type: 'bearer', expires_in: 3600, expires_at: exp, refresh_token: 'r', user }
+  await page.context().addCookies([{ name: `sb-${ref}-auth-token`, value: encodeURIComponent(JSON.stringify(session)), domain: 'localhost', path: '/' }])
+  await page.route('**/auth/v1/user', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(user) }))
+  await page.route('**/rest/v1/rpc/get_my_profile', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: user.id, full_name: 'Rosa Diaz', user_role: 'seeking', preferred_language: 'en' }) }))
+}
+
+for (const viewport of PHONES.slice(0, 2)) {
+  test.describe(`petitions sign disclosure ${viewport.width}x${viewport.height} (touch, signed in)`, () => {
+    test.use({ viewport, isMobile: true, hasTouch: true })
+    test('"Signing as" and the retention notice are visible next to Sign on load', async ({ page }) => {
+      const hits = await mockData(page)
+      await mockMember(page)
+      await page.goto('/#feed')
+      await expect.poll(() => hits.lists, { timeout: 45_000 }).toBeGreaterThan(0)
+      await page.locator('[data-control="b-menu"]').tap()
+      await page.locator('dialog[open] [data-control="b-dr-section-petitions"]').tap()
+      const tile = page.locator(`[data-testid="petition-card-${P1}"]`)
+      const sign = tile.locator('[data-control="sign"]')
+      await expect(sign).toBeVisible({ timeout: 30_000 })
+      await expect(tile.locator('[data-control="tile-details"]')).toHaveAttribute('aria-expanded', 'false')
+      const disclosure = tile.locator(`[data-testid="sign-disclosure-${P1}"]`)
+      await expect(disclosure.getByText('Rosa Diaz')).toBeVisible()
+      await expect(disclosure.getByText('are kept as your verified signature of support')).toBeVisible()
+      // Directly above the action bar that holds Sign.
+      const [d, b] = [await disclosure.boundingBox(), await sign.boundingBox()]
+      expect(b!.y - (d!.y + d!.height)).toBeLessThan(24)
+      await noOverflow(page)
+      await targets(page)
+      await page.screenshot({ path: test.info().outputPath(`sign-disclosure-${viewport.width}.png`) })
+      expect(hits.writes, 'no writes').toEqual([])
     })
   })
 }
