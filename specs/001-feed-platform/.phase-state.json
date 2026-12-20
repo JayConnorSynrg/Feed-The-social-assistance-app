@@ -1067,6 +1067,15 @@
       "migration": null,
       "checklist": "1.6.65",
       "note": "PR-2 of page F (variant D): Businesses + Organizations as B tiles on the shared kit (search, chips, Call/Website bar, Details, Open full page); one batched cover read + one hours read; tile action names as one aria-label string (Details, <title>)."
+    },
+    "feed-sections-petitions-d": {
+      "status": "BUILT_PR_OPEN",
+      "branch": "feature/feed-sections-petitions-d",
+      "pr": null,
+      "base": "develop acef9ab",
+      "migration": null,
+      "checklist": "1.6.66",
+      "note": "PR-3 of page F (variant D): Petitions as B tiles on the shared kit (search, cause chips inside All/Signed, large count, Sign/Withdraw + Details bar); usePetitions single-flight sign/withdraw, first-party withdraw log, one fetch shared by FeedPanel and PetitionsPanel."
     }
   }
 }

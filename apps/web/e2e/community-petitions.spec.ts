@@ -143,8 +143,13 @@ test('petitions panel shows sign button and signed-as microcopy', async ({ page 
   const signBtn = page.locator('button:has-text("Add your verified signature of support")').first()
   await expect(signBtn).toBeVisible({ timeout: 10_000 })
 
-  // Signing-as microcopy (there may be multiple petition cards — check first one)
-  await expect(page.locator(`text=Signing as`).first()).toBeVisible({ timeout: 5_000 })
+  // Signing-as microcopy sits in the tile's Details region (variant D): open the first tile's
+  // Details, then it is visible in that tile.
+  const tile = page.locator('#petitions-panel-all article').first()
+  const details = tile.locator('[data-control="tile-details"]')
+  await details.click()
+  await expect(details).toHaveAttribute('aria-expanded', 'true')
+  await expect(tile.locator('text=Signing as')).toBeVisible({ timeout: 5_000 })
 })
 
 test('sign action calls /api/petitions/sign and marks petition signed', async ({ page }) => {

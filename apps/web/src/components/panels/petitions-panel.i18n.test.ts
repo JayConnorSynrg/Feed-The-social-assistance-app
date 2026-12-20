@@ -9,7 +9,11 @@
 //   - the hook's failure codes become sentences; no English sentence reaches the screen;
 //   - a petition's title and summary and the member's name keep their own direction;
 //   - each button's accessible name starts with the text on the button;
-//   - ArrowLeft / ArrowRight on the All / Signed tabs follow the reading direction.
+//   - ArrowLeft / ArrowRight on the All / Signed tabs follow the reading direction;
+//   - variant D tiles: search and cause chips filter the loaded rows inside the All / Signed view
+//     with a persistent count; Sign / Withdraw share one button slot guarded by aria-disabled;
+//     a guest or logged-out visitor gets the prompt, not a Sign button;
+//   - the panel never loads petitions itself: FeedPanel hands it its one usePetitions() result.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { createElement as h } from 'react'
@@ -35,7 +39,12 @@ vi.mock('@/hooks/use-auth', () => ({
     isAnonymous: state.guest,
   }),
 }))
-vi.mock('@/hooks/use-petitions', () => ({ usePetitions: () => state.hook }))
+// The panel reads only its `data` prop: a second load here would be a second fetch.
+vi.mock('@/hooks/use-petitions', () => ({
+  usePetitions: () => {
+    throw new Error('PetitionsPanel must not call usePetitions')
+  },
+}))
 vi.mock('@/lib/logger', () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   logEvent: (...args: unknown[]) => events.push(args),
@@ -59,7 +68,8 @@ const hook = (over: Record<string, unknown> = {}) => ({
 const render = (language: string, over: Record<string, unknown> = {}) => {
   state.language = language
   state.hook = hook(over)
-  return renderToStaticMarkup(h(PetitionsPanel))
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return renderToStaticMarkup(h(PetitionsPanel, { data: state.hook as any }))
 }
 
 beforeEach(() => {
@@ -179,12 +189,13 @@ describe('the buttons do what they say', () => {
     const sign = vi.fn()
     const withdraw = vi.fn()
     state.hook = hook({ petitions: [petition(over)], sign, withdraw })
-    const c = mount(() => PetitionsPanel())
-    // The card is a child component (no hooks): render it to reach its buttons.
+    const c = mount(() => PetitionsPanel({ data: state.hook as never }))
+    // The tile is a child component: mount it to reach its buttons.
     const el = (findAll(c.tree(), (e: El) => typeof e.props.onSign === 'function') as El[])[0]
-    const tree = (el.type as (p: unknown) => unknown)(el.props)
-    const press = (testId: string) => ((findAll(tree, (e: El) => e.props['data-testid'] === testId) as El[])[0].props.onClick as () => void)()
-    return { sign, withdraw, press }
+    const tile = mount(() => (el.type as (p: unknown) => unknown)(el.props))
+    const find = (testId: string) => (findAll(tile.tree(), (e: El) => e.props['data-testid'] === testId) as El[])[0]
+    const press = (testId: string) => (find(testId).props.onClick as () => void)()
+    return { sign, withdraw, press, find }
   }
 
   it('the sign button signs this petition and does not withdraw', () => {
@@ -200,18 +211,42 @@ describe('the buttons do what they say', () => {
     expect(withdraw).toHaveBeenCalledWith('p1')
     expect(sign).not.toHaveBeenCalled()
   })
+
+  it('while a call is in flight the button is aria-disabled (never disabled, so focus stays) and a tap does nothing', () => {
+    state.language = 'en'
+    const sign = vi.fn()
+    state.hook = hook({ sign, signingId: 'p1' })
+    const c = mount(() => PetitionsPanel({ data: state.hook as never }))
+    const el = (findAll(c.tree(), (e: El) => typeof e.props.onSign === 'function') as El[])[0]
+    const tile = mount(() => (el.type as (p: unknown) => unknown)(el.props))
+    const btn = (findAll(tile.tree(), (e: El) => e.props['data-testid'] === 'sign-p1') as El[])[0]
+    expect(btn.props['aria-disabled']).toBe(true)
+    expect(btn.props.disabled).toBeUndefined()
+    ;(btn.props.onClick as () => void)()
+    expect(sign).not.toHaveBeenCalled()
+  })
+
+  it('Sign and Withdraw are the same button slot (the element React keeps, so focus survives the swap)', () => {
+    const a = card({}).find('sign-p1')
+    const b = card({ hasSigned: true }).find('withdraw-p1')
+    expect(a.type).toBe('button')
+    expect(b.type).toBe('button')
+    const key = (e: unknown) => (e as { key: unknown }).key
+    expect(key(a)).toBe('petition-action')
+    expect(key(b)).toBe(key(a))
+  })
 })
 
 describe('member-written text', () => {
   it('title and summary keep their direction and take no page language', () => {
     const html = render('en')
-    expect(html).toMatch(/<h3 class="[^"]*" lang="" dir="auto">أنقذوا الحديقة<\/h3>/)
+    expect(html).toMatch(/<h3 id="[^"]*" class="[^"]*" lang="" dir="auto">أنقذوا الحديقة<\/h3>/)
     expect(html).toMatch(/<p class="[^"]*" lang="" dir="auto">نطلب من المدينة إبقاء الحديقة مفتوحة<\/p>/)
   })
 
   it('is never handed to a translation function: a title or summary that equals a code or a key is shown as written', () => {
     const html = render('es', { petitions: [petition({ title: 'sign_failed', summary: 'load_failed' })] })
-    expect(html).toMatch(/<h3 class="[^"]*" lang="" dir="auto">sign_failed<\/h3>/)
+    expect(html).toMatch(/<h3 id="[^"]*" class="[^"]*" lang="" dir="auto">sign_failed<\/h3>/)
     expect(html).toMatch(/<p class="[^"]*" lang="" dir="auto">load_failed<\/p>/)
     expect(html).not.toContain('No se pudo añadir tu firma')
     expect(html).not.toContain('No se pudieron cargar las peticiones')
@@ -252,7 +287,7 @@ describe('tab arrow keys follow the reading direction', () => {
     state.language = language
     state.hook = hook()
     const focused: number[] = []
-    const c = mount(() => PetitionsPanel())
+    const c = mount(() => PetitionsPanel({ data: state.hook as never }))
     const tabs = () => findAll(c.tree(), (e: El) => e.props.role === 'tab') as El[]
     const els = [0, 1].map((i) => ({ focus: () => focused.push(i) }))
     let prevented = false
@@ -289,7 +324,9 @@ describe('petitions-panel.tsx and use-petitions.ts sources', () => {
 
   it('no English copy is left in the component', () => {
     // Code only: comments may still name a tab in English.
-    const jsx = panel.slice(panel.indexOf('function PetitionCard(')).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+    const start = panel.indexOf('function PetitionTile(')
+    expect(start).toBeGreaterThan(0)
+    const jsx = panel.slice(start).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
     for (const literal of ['Community Petitions', 'All petitions', 'Signed\n', 'Withdraw my signature', 'Add your verified signature', 'Loading petitions', 'Try again', 'No active petitions', 'About petition signatures', 'Only administrators', 'Signing as', 'Create a free account', 'Sign in to add', 'toLocaleString(']) {
       expect(jsx, literal).not.toContain(literal)
     }
@@ -320,5 +357,108 @@ describe('petitions-panel.tsx and use-petitions.ts sources', () => {
     expect(hookSrc).toContain("setSignError('withdraw_failed')")
     const set = [...hookSrc.matchAll(/set(?:Sign)?Error\(\s*([^)]*)\)/g)].map((m) => m[1].trim())
     for (const arg of set) expect(arg, arg).toMatch(/^(null|'[a-z_]+'|serverCode \|\| '[a-z_]+')$/)
+  })
+})
+
+describe('variant D: search, cause chips, count and the guest prompt', () => {
+  type El = { type: unknown; props: Record<string, unknown> }
+  const rows = [
+    petition({ id: 'p1', title: 'Lighted crosswalk at Pine', summary: 'Ask the city', cause_category: 'infrastructure' }),
+    petition({ id: 'p2', title: 'Keep the gardens open', summary: 'Intervale plots', cause_category: 'land_rights', hasSigned: true }),
+    petition({ id: 'p3', title: 'Bus shelter', summary: null, cause_category: null }),
+  ]
+  const ids = (tree: unknown) =>
+    (findAll(tree, (e: El) => typeof e.props.onSign === 'function') as El[]).map((e) => (e.props.petition as { id: string }).id)
+  const setup = () => {
+    state.language = 'en'
+    state.hook = hook({ petitions: rows })
+    const c = mount(() => PetitionsPanel({ data: state.hook as never }))
+    const one = (pred: (e: El) => boolean) => (findAll(c.tree(), pred) as El[])[0]
+    const search = (q: string) => {
+      ;(one((e) => e.props.inputId === 'petitions-search').props.onChange as (v: string) => void)(q)
+      c.rerender()
+    }
+    const focusSearch = () => {
+      ;(one((e) => e.props.inputId === 'petitions-search').props.onFocus as () => void)()
+      c.rerender()
+    }
+    const status = () => one((e) => e.props['data-testid'] === 'petitions-result-count').props.children
+    return { c, one, search, focusSearch, status }
+  }
+
+  it('the chips are the loaded rows\' categories in vocabulary order, shown once the field is focused', () => {
+    const { c, one, focusSearch } = setup()
+    expect(findAll(c.tree(), (e: El) => e.props.allLabel !== undefined)).toHaveLength(0)
+    focusSearch()
+    const chips = one((e) => e.props.allLabel !== undefined)
+    expect((chips.props.options as Array<{ value: string }>).map((o) => o.value)).toEqual(['land_rights', 'infrastructure'])
+    expect(chips.props.label).toBe('Category')
+  })
+
+  it('no chip row when no loaded row has a category', () => {
+    state.language = 'en'
+    state.hook = hook({ petitions: [petition({ cause_category: null })] })
+    const c = mount(() => PetitionsPanel({ data: state.hook as never }))
+    ;((findAll(c.tree(), (e: El) => e.props.inputId === 'petitions-search') as El[])[0].props.onFocus as () => void)()
+    expect(findAll(c.rerender(), (e: El) => e.props.allLabel !== undefined)).toHaveLength(0)
+  })
+
+  it('search matches title or summary, a chip narrows further, the count stays in a status; the null-category row matches only All', async () => {
+    const { c, one, search, focusSearch, status } = setup()
+    expect(ids(c.tree())).toEqual(['p1', 'p2', 'p3'])
+    expect(status()).toBe('')
+    search('intervale')
+    await new Promise((r) => setTimeout(r, 750))
+    await c.flush()
+    expect(ids(c.tree())).toEqual(['p2'])
+    expect(status()).toBe('1 of 3 petitions')
+    search('')
+    await c.flush()
+    focusSearch()
+    ;(one((e) => e.props.allLabel !== undefined).props.onChange as (v: string) => void)('infrastructure')
+    c.rerender()
+    expect(ids(c.tree())).toEqual(['p1'])
+    expect(status()).toBe('1 of 3 petitions')
+    expect(events).toContainEqual(['community.section.filter', { section: 'petitions', category: 'infrastructure' }])
+    expect(events).toContainEqual(['community.section.search', { section: 'petitions', query_len_bucket: '4+', result_bucket: '1' }])
+  })
+
+  it('search combines with the Signed view; a filter that leaves nothing says so', () => {
+    const { c, one, search } = setup()
+    ;(one((e) => e.props.id === 'petitions-tab-signed').props.onClick as () => void)()
+    c.rerender()
+    expect(ids(c.tree())).toEqual(['p2'])
+    search('crosswalk')
+    const html = JSON.stringify(c.rerender())
+    expect(ids(c.tree())).toEqual([])
+    expect(html).toContain('No petitions match your search.')
+  })
+
+  it('a guest and a logged-out visitor get the prompt and Details, no Sign button', () => {
+    state.guest = true
+    const guest = render('en')
+    expect(guest).toContain('data-testid="create-account-prompt"')
+    expect(guest).not.toContain('data-testid="sign-p1"')
+    expect(guest).toContain('aria-label="Details, أنقذوا الحديقة"')
+    state.guest = false
+    state.signedIn = false
+    const out = render('en')
+    expect(out).not.toContain('data-testid="sign-p1"')
+    expect(out).toMatch(/<a href="\/login" data-control="signin-prompt"[^>]*>Sign in<\/a>/)
+  })
+
+  it('a member: Sign and Details in the bar; the summary, signing-as and retention notice sit in the Details region', () => {
+    const html = render('en')
+    expect(html).toMatch(/data-testid="sign-p1"/)
+    expect(html).toMatch(/aria-expanded="false" aria-controls="([^"]+)"[^>]*aria-label="Details, /)
+    const region = html.match(/<div id="[^"]+" hidden=""[^>]*>([\s\S]*?)<\/div><\/article>/)?.[1] ?? ''
+    expect(region).toContain('Signing as')
+    expect(region).toContain('Your name, the date')
+  })
+
+  it('FeedPanel hands the Petitions section its own usePetitions() result', () => {
+    const feed = readFileSync(fileURLToPath(new URL('./feed-panel.tsx', import.meta.url)), 'utf8')
+    expect(feed.match(/usePetitions\(\)/g)).toHaveLength(1)
+    expect(feed).toContain('<PetitionsPanel data={petitionsData} />')
   })
 })

@@ -3,7 +3,7 @@
 // components/community/use-directory-section.ts
 // Owner: Jelal Connor / SYNRG SCALING, LLC
 //
-// The search / chip / open-tile state of a directory section (Businesses, Organizations — docs/
+// The search / chip / open-tile state of a list section (Businesses, Organizations, Petitions — docs/
 // design/mobile/sections D), the same behaviour Events has (events-panel.tsx): the list filters on
 // the client as the member types (useDeferredValue, a cleared search applies at once); the count
 // and the one community.section.search row follow the search once typing pauses; the chips appear
@@ -46,7 +46,7 @@ export function filterDirectory<R extends DirectoryRow>(
 }
 
 export function useDirectorySection<R extends DirectoryRow>(
-  section: Extract<CommunitySection, 'businesses' | 'organizations'>,
+  section: Extract<CommunitySection, 'businesses' | 'organizations' | 'petitions'>,
   rows: readonly R[],
   categoryOf: (row: R) => string | null
 ) {

@@ -12,17 +12,24 @@
  * Counts live in `countMap` (petition_id → number). No dual-state ??-fallback
  * patterns — single source of truth per-petition per-map.
  *
+ * One hook instance serves the whole Community surface: FeedPanel calls it once and hands the
+ * result to PetitionsPanel (the feed's petition cards and the Petitions section share one fetch,
+ * one realtime channel and one signed / count state).
+ *
+ * Sign and withdraw are single-flight per petition (inFlightRef, set before the first await): a
+ * second tap while a call is in flight sends nothing.
+ *
  * Failures are reported as codes (error: 'load_failed'; signError: 'sign_failed',
  * 'withdraw_locked', 'withdraw_failed', or the sign route's own `error` code such as
  * 'account_required'). The panel turns a code into a sentence in the member's language
  * (petitionErrorText in lib/i18n-feed-petitions.ts).
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useAuth } from '@/hooks/use-auth'
 import { QUERY_TIMEOUT_MS } from '@/lib/vault'
-import { logger } from '@/lib/logger'
+import { logEvent, logger } from '@/lib/logger'
 import type { Database } from '@feed/database'
 
 // ---------------------------------------------------------------------------
@@ -46,8 +53,7 @@ export function usePetitions() {
   const supabase = createClient()
   const { loading: authLoading } = useAuth()
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null)
-  // Unique channel name per hook instance — prevents multiple mounted PetitionsPanel
-  // instances from stomping on each other's realtime subscriptions.
+  // Unique channel name per hook instance, so two instances never share a subscription.
   const channelIdRef = useRef(`petition_signatures_changes_${Math.random().toString(36).slice(2)}`)
 
   const [petitions, setPetitions] = useState<PetitionWithMeta[]>([])
@@ -59,6 +65,9 @@ export function usePetitions() {
   const [countMap, setCountMap] = useState<Map<string, number>>(new Map())
   const [signingId, setSigningId] = useState<string | null>(null)
   const [signError, setSignError] = useState<string | null>(null)
+  // Petitions with a sign / withdraw call in flight. A ref, not state: it is set synchronously
+  // before the first await, so a second tap in the same frame (before a re-render) sees it.
+  const inFlightRef = useRef<Set<string>>(new Set())
 
   const fetchPetitions = useCallback(async () => {
     setLoading(true)
@@ -129,7 +138,7 @@ export function usePetitions() {
         return
       }
       setError('load_failed')
-      console.error('use-petitions fetch error:', err)
+      logger.error('petition.list.fetch.failed', err)
     } finally {
       setLoading(false)
     }
@@ -190,18 +199,15 @@ export function usePetitions() {
    */
   const sign = useCallback(
     async (petitionId: string) => {
-      const start = performance.now()
-      setSigningId(petitionId)
-      setSignError(null)
-
+      if (inFlightRef.current.has(petitionId)) return
       // Snapshot for rollback
       const prevSigned = signedMap.get(petitionId) ?? false
       const prevCount = countMap.get(petitionId) ?? 0
-
-      if (prevSigned) {
-        setSigningId(null)
-        return
-      }
+      if (prevSigned) return
+      inFlightRef.current.add(petitionId)
+      const start = performance.now()
+      setSigningId(petitionId)
+      setSignError(null)
 
       // Optimistic update
       setSignedMap((prev) => new Map(prev).set(petitionId, true))
@@ -309,12 +315,9 @@ export function usePetitions() {
         )
 
         setSignError(serverCode || 'sign_failed')
-        logger.error('petition.sign.failed', {
-          petitionId,
-          error: err instanceof Error ? err.message : String(err),
-        })
-        console.error('use-petitions sign error:', err)
+        logger.error('petition.sign.failed', err)
       } finally {
+        inFlightRef.current.delete(petitionId)
         setSigningId(null)
       }
     },
@@ -330,16 +333,15 @@ export function usePetitions() {
    */
   const withdraw = useCallback(
     async (petitionId: string) => {
-      setSigningId(petitionId)
-      setSignError(null)
-
+      if (inFlightRef.current.has(petitionId)) return
       const prevSigned = signedMap.get(petitionId) ?? false
       const prevCount = countMap.get(petitionId) ?? 0
-
-      if (!prevSigned) {
-        setSigningId(null)
-        return
-      }
+      if (!prevSigned) return
+      inFlightRef.current.add(petitionId)
+      const start = performance.now()
+      const durationMs = () => Math.round(performance.now() - start)
+      setSigningId(petitionId)
+      setSignError(null)
 
       try {
         const { data, error: rpcError } = await supabase.rpc(
@@ -360,23 +362,24 @@ export function usePetitions() {
               : p
           )
         )
+        logEvent('petition.withdraw', { outcome: 'ok', duration_ms: durationMs() })
       } catch (err: unknown) {
         if (
           err instanceof DOMException ||
           (err instanceof Error && err.message.includes('signal'))
         ) {
-          setSigningId(null)
+          logEvent('petition.withdraw', { outcome: 'aborted', duration_ms: durationMs(), error_class: 'abort' })
           return
         }
 
-        const msg = err instanceof Error ? err.message : ''
-        if (msg.includes('locked') || msg.includes('exported')) {
-          setSignError('withdraw_locked')
-        } else {
-          setSignError('withdraw_failed')
-        }
-        console.error('use-petitions withdraw error:', err)
+        // A PostgREST error is a plain { code, message } object, not an Error.
+        const msg = err instanceof Error ? err.message : String((err as { message?: unknown } | null)?.message ?? '')
+        const locked = msg.includes('locked') || msg.includes('exported')
+        if (locked) setSignError('withdraw_locked')
+        else setSignError('withdraw_failed')
+        logger.error('petition.withdraw', err, { outcome: 'error', duration_ms: durationMs(), error_class: locked ? 'locked' : 'rpc' })
       } finally {
+        inFlightRef.current.delete(petitionId)
         setSigningId(null)
       }
     },
@@ -384,11 +387,16 @@ export function usePetitions() {
   )
 
   // Derive petitions list with current signedMap/countMap values merged
-  const derivedPetitions = petitions.map((p) => ({
-    ...p,
-    hasSigned: signedMap.get(p.id) ?? p.hasSigned,
-    signatureCount: countMap.get(p.id) ?? p.signatureCount,
-  }))
+  // Memoized so a consumer's filter (PetitionsPanel) re-runs only when the data changes.
+  const derivedPetitions = useMemo(
+    () =>
+      petitions.map((p) => ({
+        ...p,
+        hasSigned: signedMap.get(p.id) ?? p.hasSigned,
+        signatureCount: countMap.get(p.id) ?? p.signatureCount,
+      })),
+    [petitions, signedMap, countMap]
+  )
 
   return {
     petitions: derivedPetitions,
@@ -401,3 +409,6 @@ export function usePetitions() {
     refresh: fetchPetitions,
   }
 }
+
+/** One usePetitions() result, passed from FeedPanel to PetitionsPanel. */
+export type PetitionsState = ReturnType<typeof usePetitions>

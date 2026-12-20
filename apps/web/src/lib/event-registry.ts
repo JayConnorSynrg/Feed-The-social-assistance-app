@@ -450,6 +450,7 @@ export const EVENT_REGISTRY: Readonly<Record<string, readonly string[]>> = {
   'pdf.viewer.error': ['byte_size'],
   'pdf.viewer.load': ['byte_size', 'duration_ms', 'page_count'],
   'petition.export': ['count', 'petitionId'],
+  'petition.list.fetch.failed': [],
   'petition.sign': ['petitionId'],
   'petition.sign.aborted': ['latencyMs', 'petitionId'],
   'petition.sign.attempt': ['petitionId'],
@@ -459,6 +460,8 @@ export const EVENT_REGISTRY: Readonly<Record<string, readonly string[]>> = {
   'petition.sign.success': ['count', 'latencyMs', 'petitionId'],
   'petition.sign.unauthorized': ['latencyMs'],
   'petition.sign.unexpected': [],
+  // Withdraw: one row per call. outcome ok | error | aborted; error_class locked | rpc | abort.
+  'petition.withdraw': ['duration_ms', 'error_class', 'outcome'],
   'pin.clear': ['alertId'],
   'pin.confirm': ['alertId'],
   'pin.place': ['id', 'severity', 'type'],

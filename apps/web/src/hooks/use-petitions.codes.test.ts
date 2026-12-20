@@ -4,29 +4,36 @@
 // The REAL usePetitions hook, mounted, with a faked Supabase client and a faked fetch: a failure
 // is reported as a code, and the sign route's own error code is the one that reaches signError.
 // (The panel turns a code into a sentence: components/panels/petitions-panel.i18n.test.ts.)
+// Sign and withdraw are single-flight: a double tap sends one request and moves the count once.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 vi.mock('react', async (orig) => (await import('@/test/mini-react')).miniReact(await orig()))
 
-const { db } = vi.hoisted(() => ({
+const { db, logs } = vi.hoisted(() => ({
   db: {
     rows: [] as unknown[],
     loadError: null as unknown,
     signed: false,
     count: 3,
     withdrawError: null as unknown,
+    withdrawCalls: 0,
   },
+  logs: { events: [] as unknown[][], errors: [] as unknown[][] },
 }))
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ loading: false }) }))
 vi.mock('@/lib/vault', () => ({ QUERY_TIMEOUT_MS: 1000 }))
-vi.mock('@/lib/logger', () => ({ logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+vi.mock('@/lib/logger', () => ({
+  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: (...a: unknown[]) => logs.errors.push(a) },
+  logEvent: (...a: unknown[]) => logs.events.push(a),
+}))
 vi.mock('@/lib/supabase/client', () => {
   const list = { select: () => list, eq: () => list, order: () => list, abortSignal: async () => (db.loadError ? { data: null, error: db.loadError } : { data: db.rows, error: null }) }
   const channel = { on: () => channel, subscribe: () => channel }
   const client = {
     from: () => list,
     rpc: (fn: string) => {
+      if (fn === 'withdraw_petition_signature') db.withdrawCalls++
       if (fn === 'withdraw_petition_signature') return Promise.resolve(db.withdrawError ? { data: null, error: db.withdrawError } : { data: db.count - 1, error: null })
       return Promise.resolve({ data: fn === 'has_signed_petition' ? db.signed : db.count, error: null })
     },
@@ -54,6 +61,9 @@ beforeEach(() => {
   db.signed = false
   db.count = 3
   db.withdrawError = null
+  db.withdrawCalls = 0
+  logs.events.length = 0
+  logs.errors.length = 0
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 afterEach(() => {
@@ -109,5 +119,61 @@ describe('usePetitions reports codes', () => {
     await c.tree().withdraw('p1')
     await c.flush()
     expect(c.rerender().signError).toBe(code)
+  })
+})
+
+describe('exactly once per confirmed tap', () => {
+  it('sign: a double tap (same frame, before a re-render) sends one POST and adds one to the count', async () => {
+    const fetchFn = respond(200, { ok: true, alreadySigned: false, count: 4 })
+    vi.stubGlobal('fetch', fetchFn)
+    const c = await loaded()
+    const { sign } = c.tree()
+    await Promise.all([sign('p1'), sign('p1')])
+    await c.flush()
+    expect(fetchFn).toHaveBeenCalledTimes(1)
+    expect(c.rerender().petitions[0]).toMatchObject({ hasSigned: true, signatureCount: 4 })
+  })
+
+  it('sign: after the first call settles, the gate opens again (a failed sign can be retried)', async () => {
+    const fetchFn = respond(500, { error: 'sign_failed' })
+    vi.stubGlobal('fetch', fetchFn)
+    const c = await loaded()
+    await c.tree().sign('p1')
+    await c.flush()
+    await c.rerender().sign('p1')
+    expect(fetchFn).toHaveBeenCalledTimes(2)
+    expect(logs.errors.map((e) => e[0])).toEqual(['petition.sign.failed', 'petition.sign.failed'])
+  })
+
+  it('withdraw: a double tap calls the RPC once and takes one off the count', async () => {
+    db.signed = true
+    const c = await loaded()
+    const { withdraw } = c.tree()
+    await Promise.all([withdraw('p1'), withdraw('p1')])
+    await c.flush()
+    expect(db.withdrawCalls).toBe(1)
+    expect(c.rerender().petitions[0]).toMatchObject({ hasSigned: false, signatureCount: 2 })
+    expect(logs.events).toEqual([['petition.withdraw', { outcome: 'ok', duration_ms: expect.any(Number) }]])
+  })
+
+  it('withdraw refused with a PostgREST { code, message } object: the locked code, state unchanged, one error row with its class', async () => {
+    db.signed = true
+    db.withdrawError = { code: 'P0001', message: 'signatures are locked: the list was exported' }
+    const c = await loaded()
+    await c.tree().withdraw('p1')
+    await c.flush()
+    const after = c.rerender()
+    expect(after.signError).toBe('withdraw_locked')
+    expect(after.petitions[0]).toMatchObject({ hasSigned: true, signatureCount: 3 })
+    expect(logs.errors).toHaveLength(1)
+    expect(logs.errors[0][0]).toBe('petition.withdraw')
+    expect(logs.errors[0][2]).toEqual({ outcome: 'error', duration_ms: expect.any(Number), error_class: 'locked' })
+  })
+
+  it('a failed load goes to the first-party logger, not the console', async () => {
+    db.loadError = new Error('boom')
+    await loaded()
+    expect(logs.errors.map((e) => e[0])).toEqual(['petition.list.fetch.failed'])
+    expect(console.error).not.toHaveBeenCalled()
   })
 })
