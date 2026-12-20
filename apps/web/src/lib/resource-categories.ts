@@ -16,7 +16,7 @@ export const CATEGORY_META: Record<string, CategoryMeta> = {
   food: {
     label: 'Food',
     hex: '#22c55e',
-    tailwind: 'bg-orange-100 text-orange-700',
+    tailwind: 'bg-green-100 text-green-700',
   },
   housing: {
     label: 'Housing',
@@ -31,17 +31,17 @@ export const CATEGORY_META: Record<string, CategoryMeta> = {
   employment: {
     label: 'Jobs',
     hex: '#8b5cf6',
-    tailwind: 'bg-green-100 text-green-700',
+    tailwind: 'bg-violet-100 text-violet-700',
   },
   education: {
     label: 'Education',
     hex: '#f59e0b',
-    tailwind: 'bg-purple-100 text-purple-700',
+    tailwind: 'bg-amber-100 text-amber-800',
   },
   legal: {
     label: 'Legal',
     hex: '#6366f1',
-    tailwind: 'bg-yellow-100 text-yellow-700',
+    tailwind: 'bg-indigo-100 text-indigo-700',
   },
   transportation: {
     label: 'Transportation',

@@ -17,8 +17,15 @@
 //    it from the content's own effect does nothing;
 //  - Escape or Close returns focus to the marker button — only when focus was inside the popup, so
 //    a popup removed by a re-cluster never pulls focus out of, say, the search box.
+//
+// Inside a MarkerDetailHostContext (the member Resource Map, components/panels/map-panel.tsx) the
+// same content renders in the host's details slot — the phone sheet or the md+ side panel, where
+// resource details open — instead of a Mapbox Popup. The host holds the one open key, so opening a
+// marker closes any other; the marker's aria-expanded reads it; opening never moves the camera.
 
-import { useCallback, useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { Popup, type PopupProps } from 'react-map-gl/mapbox'
 import { X } from 'lucide-react'
 import { useFocusedPopup } from './use-focused-popup'
 
@@ -65,11 +72,49 @@ export function closeMarkerPopup(opts: {
   if (opts.focusWasInPopup) opts.trigger?.focus({ preventScroll: true })
 }
 
+/** Where marker details open on the member map: one open key and the slot element (the slot's CSS
+ *  sizes the dialog's Close button to 44px there). */
+export interface MarkerDetailHost {
+  activeKey: string | null
+  /** Updater over the open key (null = none open). */
+  setActive: (update: (current: string | null) => string | null) => void
+  slot: HTMLElement | null
+}
+
+export const MarkerDetailHostContext = createContext<MarkerDetailHost | null>(null)
+
+/** Next open key when a marker asks to open or close (pure; exactly one open at a time). */
+export function nextActiveKey(current: string | null, key: string, open: boolean): string | null {
+  if (open) return key
+  return current === key ? null : current
+}
+
 /** A marker's popup: open state (click or deep-link focus), its trigger ref, title id and close. */
 export function useMarkerPopup(focused: boolean | undefined) {
-  const [open, setOpen] = useFocusedPopup(focused)
+  const host = useContext(MarkerDetailHostContext)
+  const key = useId()
+  const [localOpen, setLocalOpen] = useFocusedPopup(host ? false : focused)
+  const open = host ? host.activeKey === key : localOpen
+  const setHostActive = host?.setActive
+  const setOpen = useCallback(
+    (next: boolean) => (setHostActive ? setHostActive((current) => nextActiveKey(current, key, next)) : setLocalOpen(next)),
+    [setHostActive, key, setLocalOpen]
+  )
+  // In a host, a deep link landing on this pin (or a pin mounting already focused) claims the details.
+  const wasFocusedRef = useRef(false)
+  useEffect(() => {
+    if (setHostActive && focused && !wasFocusedRef.current) setHostActive(() => key)
+    wasFocusedRef.current = Boolean(focused)
+  }, [focused, setHostActive, key])
   const triggerRef = useRef<HTMLButtonElement>(null)
   const titleId = useId()
+  // In a host, focus moves into the details when they open (a Popup does this from onOpen).
+  const slot = host?.slot ?? null
+  useEffect(() => {
+    if (open && slot) popupFocusTarget(slot)?.focus({ preventScroll: true })
+  }, [open, slot])
+  // A marker that leaves the map (panned out of the loaded area, re-clustered) releases the details.
+  useEffect(() => () => setHostActive?.((current) => nextActiveKey(current, key, false)), [setHostActive, key])
   // Where focus last went while the popup is open (Mapbox removes the popup, × included, before its
   // close event, so this is read from the last focusin rather than document.activeElement).
   const focusInPopupRef = useRef(false)
@@ -82,10 +127,18 @@ export function useMarkerPopup(focused: boolean | undefined) {
     return () => document.removeEventListener('focusin', onFocusIn)
   }, [open])
   const close = useCallback(() => {
-    closeMarkerPopup({ setOpen, trigger: triggerRef.current, focusWasInPopup: focusInPopupRef.current })
+    const focusWasInPopup = slot ? slot.contains(document.activeElement) : focusInPopupRef.current
+    closeMarkerPopup({ setOpen, trigger: triggerRef.current, focusWasInPopup })
     focusInPopupRef.current = false
-  }, [setOpen])
+  }, [setOpen, slot])
   return { open, setOpen, triggerRef, titleId, close, onPopupOpen: focusPopupOnOpen }
+}
+
+/** A marker's details: a Mapbox Popup, or — inside a MarkerDetailHostContext — the host's slot. */
+export function MarkerPopupSurface({ children, ...popupProps }: PopupProps & { children: ReactNode }) {
+  const host = useContext(MarkerDetailHostContext)
+  if (host) return host.slot ? createPortal(children, host.slot) : null
+  return <Popup {...popupProps}>{children}</Popup>
 }
 
 /** The popup content: a named dialog with its own Close button; Escape closes it. Focus is moved
@@ -109,6 +162,7 @@ export function MarkerPopupDialog({
       role="dialog"
       aria-labelledby={titleId}
       tabIndex={0}
+      data-testid="marker-detail"
       className={`relative rounded-md pr-7 outline-none focus-visible:ring-2 focus-visible:ring-lime-700 ${className ?? ''}`}
       onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
         if (popupKeyAction(e.key) !== 'close') return
@@ -120,7 +174,8 @@ export function MarkerPopupDialog({
         type="button"
         aria-label={closeLabel}
         onClick={onClose}
-        className="absolute right-0 top-0 inline-flex h-6 w-6 items-center justify-center rounded text-stone-600 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-700"
+        data-control="marker-detail-close"
+        className={`absolute right-0 h-6 w-6 top-0 inline-flex items-center justify-center rounded text-stone-600 hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-700`}
       >
         <X className="h-4 w-4" aria-hidden="true" />
       </button>

@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useCallback } from 'react'
-import { Marker, Popup } from 'react-map-gl/mapbox'
+import { Marker } from 'react-map-gl/mapbox'
 import { AlertTriangle, CheckCircle2, Cloud, Construction, Gauge, Info, Pencil, ThumbsDown, ThumbsUp, Trash2 } from 'lucide-react'
 import {
   Select,
@@ -15,7 +15,7 @@ import type { UpdateAlertInput } from '@/hooks/use-safety-alerts'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { SafetyAlert } from '@/hooks/use-safety-alerts'
-import { MARKER_BUTTON_FOCUS, MarkerPopupDialog, markerA11yRef, useMarkerPopup } from './marker-popup'
+import { MARKER_BUTTON_FOCUS, MarkerPopupDialog, MarkerPopupSurface, markerA11yRef, useMarkerPopup } from './marker-popup'
 import { ClientAdminEditLink } from '@/components/admin/client-admin-edit-link'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -174,7 +174,7 @@ function SafetyAlertMarkerInner({ alert, onVote, currentUserId: _currentUserId, 
       </Marker>
 
       {showPopup && (
-        <Popup
+        <MarkerPopupSurface
           longitude={alert.lng}
           latitude={alert.lat}
           anchor="bottom"
@@ -374,7 +374,7 @@ function SafetyAlertMarkerInner({ alert, onVote, currentUserId: _currentUserId, 
               Reported {new Date(alert.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             </p>
           </MarkerPopupDialog>
-        </Popup>
+        </MarkerPopupSurface>
       )}
     </>
   )

@@ -1,8 +1,8 @@
 /**
  * nav-nested-tabs-a11y.spec.ts — Nested tablist ARIA structural contract
  *
- * @axe-core/playwright is NOT installed in this project. This spec asserts the
- * ARIA structural contract directly via DOM queries instead.
+ * The project has no axe dependency (@axe-core/playwright is not in package.json),
+ * so this spec asserts the ARIA structural contract directly via DOM queries.
  *
  * Assertions (per panel):
  *  1. Each outer tablist has a non-empty aria-label (unique per tablist).
