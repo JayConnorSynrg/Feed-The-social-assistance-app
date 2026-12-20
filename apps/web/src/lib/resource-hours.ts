@@ -60,7 +60,7 @@ function parseOsm(raw: string): WeekSchedule | null {
       for (let d = a; ; d = (d + 1) % 7) { days.add(d); if (b === undefined || d === b) break }
     }
     let value: DayHours
-    if (/^off|closed$/i.test(m[2])) value = 'closed'
+    if (/^(off|closed)$/i.test(m[2])) value = 'closed'
     else if (m[2] === '00:00-24:00') value = 'all_day'
     else {
       const ranges: Array<[number, number]> = []

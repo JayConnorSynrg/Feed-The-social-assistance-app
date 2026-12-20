@@ -24,6 +24,13 @@ describe('parseHours', () => {
     expect(w[0]).toBe('closed')
     expect(parseHours({ raw: 'Mo-Th 05:00-20:00; Fr-Sa 05:00-21:00; Su 06:00-19:00' })![6]).toEqual([[360, 1140]])
   })
+  it('treats only a whole "off" or "closed" value as a closed day', () => {
+    expect(parseHours({ raw: 'Mo-Fr 09:00-17:00; Sa off' })![5]).toBe('closed')
+    expect(parseHours({ raw: 'Mo-Fr 09:00-17:00; Su closed' })![6]).toBe('closed')
+    // A value that merely starts with "off" or ends with "closed" is not a closed day.
+    expect(parseHours({ raw: 'Mo-Fr 09:00-17:00; Sa off-season 10:00-12:00' })).toBeNull()
+    expect(parseHours({ raw: 'Mo-Fr 09:00-17:00; Su 10:00-12:00 then closed' })).toBeNull()
+  })
   it('gives no schedule for weekly_hours totals or unreadable values (never "weekly_hours: 1508")', () => {
     expect(parseHours({ weekly_hours: '1508' })).toBeNull()
     expect(parseHours(null)).toBeNull()

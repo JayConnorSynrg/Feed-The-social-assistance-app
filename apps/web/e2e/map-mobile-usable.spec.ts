@@ -323,7 +323,7 @@ for (const vp of VIEWPORTS) {
     test('K1 keyboard: inert behind the gate, not-found status, count status, focus into and out of details', async ({ page }) => {
       test.skip(vp.width === 844, 'K1 runs at 320, 390 and 1280')
       await guard(page)
-      await page.route(/api\.mapbox\.com\/geocoding\/v5\/mapbox\.places\/nowhere-zz/, (r) =>
+      await page.route(/^https:\/\/api\.mapbox\.com\/geocoding\/v5\/mapbox\.places\/nowhere-zz/, (r) =>
         r.fulfill({ contentType: 'application/json', body: JSON.stringify({ type: 'FeatureCollection', features: [] }) })
       )
       await openMap(page)
