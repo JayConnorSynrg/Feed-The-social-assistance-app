@@ -33,7 +33,7 @@ export function websiteHref(website: string | null | undefined): string | null {
 export function telHref(phone: string | null | undefined): string | null {
   const p = phone?.trim()
   if (!p) return null
-  const main = p.replace(/(?<=\d)[\s.,;:)\]-]*(?:extension|ext\.?|x)[\s.:#]*\d+[\s\S]*$/i, '')
+  const main = p.replace(/(\d)[\s.,;:)\]-]*(?:extension|ext\.?|x)[\s.:#]*\d+[\s\S]*$/i, '$1')
   const digits = main.replace(/\D/g, '')
   if (digits.length < 3) return null
   return `tel:${/^\+/.test(main) ? '+' : ''}${digits}`
