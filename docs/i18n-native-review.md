@@ -2019,6 +2019,83 @@ step in that test, and the test fails until the list below is regenerated.
 | `ATTEMPTS_REMAINING.other` | am | Warning: {n} login attempts remaining before temporary lockout. | ማስጠንቀቂያ፦ ጊዜያዊ መቆለፍ በፊት {n} የመግቢያ ሙከራዎች ቀርተዋል። | 2026-11-15 | machine-drafted, needs native review |
 | `ATTEMPTS_REMAINING.other` | hmn | Warning: {n} login attempts remaining before temporary lockout. | Ceeb toom: tseem tshuav {n} zaug sim nkag ua ntej raug xauv ib ntus. | 2026-11-15 | machine-drafted, needs native review |
 
+### `lib/i18n-community-sections.ts`
+
+| Key | Locale | English | Text | Added | Status |
+|---|---|---|---|---|---|
+| `viewsLabel` | ht | Event views | Fason pou wè evènman yo | 2026-11-15 | machine-drafted, needs native review |
+| `tabSearch` | ht | Search | Chèche | 2026-11-15 | machine-drafted, needs native review |
+| `tabCalendar` | ht | Calendar | Kalandriye | 2026-11-15 | machine-drafted, needs native review |
+| `searchLabel` | ht | Search events | Chèche evènman | 2026-11-15 | machine-drafted, needs native review |
+| `searchPlaceholder` | ht | Search | Chèche | 2026-11-15 | machine-drafted, needs native review |
+| `category` | ht | Category | Kategori | 2026-11-15 | machine-drafted, needs native review |
+| `all` | ht | All | Tout | 2026-11-15 | machine-drafted, needs native review |
+| `details` | ht | Details | Detay | 2026-11-15 | machine-drafted, needs native review |
+| `hideDetails` | ht | Hide details | Kache detay yo | 2026-11-15 | machine-drafted, needs native review |
+| `chooseDay` | ht | Choose a day | Chwazi yon jou | 2026-11-15 | machine-drafted, needs native review |
+| `resultCount` | ht | {n} of {total} events | {n} sou {total} evènman | 2026-11-15 | machine-drafted, needs native review |
+| `noMatch` | ht | No events match your search. | Pa gen evènman ki koresponn ak rechèch ou a. | 2026-11-15 | machine-drafted, needs native review |
+| `calendarLoading` | ht | Loading dates… | Dat yo ap chaje… | 2026-11-15 | machine-drafted, needs native review |
+| `calendarError` | ht | The dates could not be loaded. | Nou pa t ka chaje dat yo. | 2026-11-15 | machine-drafted, needs native review |
+| `calendarEmpty` | ht | No dates are posted yet. | Poko gen dat ki afiche. | 2026-11-15 | machine-drafted, needs native review |
+| `cancel` | ht | Cancel | Anile | 2026-11-15 | machine-drafted, needs native review |
+| `signInPrompt` | ht | Sign in to check in to events. | Konekte pou w ka siyen nan evènman yo. | 2026-11-15 | machine-drafted, needs native review |
+| `signIn` | ht | Sign in | Konekte | 2026-11-15 | machine-drafted, needs native review |
+| `viewsLabel` | so | Event views | Hababka dhacdooyinka loo eego | 2026-11-15 | machine-drafted, needs native review |
+| `tabSearch` | so | Search | Raadi | 2026-11-15 | machine-drafted, needs native review |
+| `tabCalendar` | so | Calendar | Kalandarka | 2026-11-15 | machine-drafted, needs native review |
+| `searchLabel` | so | Search events | Raadi dhacdooyin | 2026-11-15 | machine-drafted, needs native review |
+| `searchPlaceholder` | so | Search | Raadi | 2026-11-15 | machine-drafted, needs native review |
+| `category` | so | Category | Qaybta | 2026-11-15 | machine-drafted, needs native review |
+| `all` | so | All | Dhammaan | 2026-11-15 | machine-drafted, needs native review |
+| `details` | so | Details | Faahfaahin | 2026-11-15 | machine-drafted, needs native review |
+| `hideDetails` | so | Hide details | Qari faahfaahinta | 2026-11-15 | machine-drafted, needs native review |
+| `chooseDay` | so | Choose a day | Dooro maalin | 2026-11-15 | machine-drafted, needs native review |
+| `resultCount` | so | {n} of {total} events | {n} ka mid ah {total} dhacdo | 2026-11-15 | machine-drafted, needs native review |
+| `noMatch` | so | No events match your search. | Ma jiraan dhacdooyin u dhigma raadintaada. | 2026-11-15 | machine-drafted, needs native review |
+| `calendarLoading` | so | Loading dates… | Taariikhaha ayaa soo dhacaya… | 2026-11-15 | machine-drafted, needs native review |
+| `calendarError` | so | The dates could not be loaded. | Taariikhaha lama soo rari karin. | 2026-11-15 | machine-drafted, needs native review |
+| `calendarEmpty` | so | No dates are posted yet. | Weli taariikho lama soo dhigin. | 2026-11-15 | machine-drafted, needs native review |
+| `cancel` | so | Cancel | Jooji | 2026-11-15 | machine-drafted, needs native review |
+| `signInPrompt` | so | Sign in to check in to events. | Gal si aad isu diiwaangeliso dhacdooyinka. | 2026-11-15 | machine-drafted, needs native review |
+| `signIn` | so | Sign in | Gal | 2026-11-15 | machine-drafted, needs native review |
+| `viewsLabel` | am | Event views | የዝግጅት እይታዎች | 2026-11-15 | machine-drafted, needs native review |
+| `tabSearch` | am | Search | ፈልግ | 2026-11-15 | machine-drafted, needs native review |
+| `tabCalendar` | am | Calendar | የቀን መቁጠሪያ | 2026-11-15 | machine-drafted, needs native review |
+| `searchLabel` | am | Search events | ዝግጅቶችን ይፈልጉ | 2026-11-15 | machine-drafted, needs native review |
+| `searchPlaceholder` | am | Search | ፈልግ | 2026-11-15 | machine-drafted, needs native review |
+| `category` | am | Category | ምድብ | 2026-11-15 | machine-drafted, needs native review |
+| `all` | am | All | ሁሉም | 2026-11-15 | machine-drafted, needs native review |
+| `details` | am | Details | ዝርዝሮች | 2026-11-15 | machine-drafted, needs native review |
+| `hideDetails` | am | Hide details | ዝርዝሮችን ደብቅ | 2026-11-15 | machine-drafted, needs native review |
+| `chooseDay` | am | Choose a day | ቀን ይምረጡ | 2026-11-15 | machine-drafted, needs native review |
+| `resultCount` | am | {n} of {total} events | ከ{total} ዝግጅቶች {n} | 2026-11-15 | machine-drafted, needs native review |
+| `noMatch` | am | No events match your search. | ከፍለጋዎ ጋር የሚዛመድ ዝግጅት የለም። | 2026-11-15 | machine-drafted, needs native review |
+| `calendarLoading` | am | Loading dates… | ቀኖች በመጫን ላይ… | 2026-11-15 | machine-drafted, needs native review |
+| `calendarError` | am | The dates could not be loaded. | ቀኖቹን መጫን አልተቻለም። | 2026-11-15 | machine-drafted, needs native review |
+| `calendarEmpty` | am | No dates are posted yet. | እስካሁን የተለጠፉ ቀኖች የሉም። | 2026-11-15 | machine-drafted, needs native review |
+| `cancel` | am | Cancel | ሰርዝ | 2026-11-15 | machine-drafted, needs native review |
+| `signInPrompt` | am | Sign in to check in to events. | በዝግጅቶች ላይ ለመመዝገብ ይግቡ። | 2026-11-15 | machine-drafted, needs native review |
+| `signIn` | am | Sign in | ግባ | 2026-11-15 | machine-drafted, needs native review |
+| `viewsLabel` | hmn | Event views | Txoj kev saib cov xwm txheej | 2026-11-15 | machine-drafted, needs native review |
+| `tabSearch` | hmn | Search | Nrhiav | 2026-11-15 | machine-drafted, needs native review |
+| `tabCalendar` | hmn | Calendar | Daim ntawv qhia hnub | 2026-11-15 | machine-drafted, needs native review |
+| `searchLabel` | hmn | Search events | Nrhiav cov xwm txheej | 2026-11-15 | machine-drafted, needs native review |
+| `searchPlaceholder` | hmn | Search | Nrhiav | 2026-11-15 | machine-drafted, needs native review |
+| `category` | hmn | Category | Pawg | 2026-11-15 | machine-drafted, needs native review |
+| `all` | hmn | All | Tag nrho | 2026-11-15 | machine-drafted, needs native review |
+| `details` | hmn | Details | Ntsiab lus | 2026-11-15 | machine-drafted, needs native review |
+| `hideDetails` | hmn | Hide details | Zais ntsiab lus | 2026-11-15 | machine-drafted, needs native review |
+| `chooseDay` | hmn | Choose a day | Xaiv ib hnub | 2026-11-15 | machine-drafted, needs native review |
+| `resultCount` | hmn | {n} of {total} events | {n} ntawm {total} cov xwm txheej | 2026-11-15 | machine-drafted, needs native review |
+| `noMatch` | hmn | No events match your search. | Tsis muaj xwm txheej twg phim koj qhov kev nrhiav. | 2026-11-15 | machine-drafted, needs native review |
+| `calendarLoading` | hmn | Loading dates… | Tab tom thauj cov hnub… | 2026-11-15 | machine-drafted, needs native review |
+| `calendarError` | hmn | The dates could not be loaded. | Thauj tsis tau cov hnub. | 2026-11-15 | machine-drafted, needs native review |
+| `calendarEmpty` | hmn | No dates are posted yet. | Tseem tsis tau muaj hnub tshaj tawm. | 2026-11-15 | machine-drafted, needs native review |
+| `cancel` | hmn | Cancel | Tso tseg | 2026-11-15 | machine-drafted, needs native review |
+| `signInPrompt` | hmn | Sign in to check in to events. | Nkag mus kom sau npe tuaj koom cov xwm txheej. | 2026-11-15 | machine-drafted, needs native review |
+| `signIn` | hmn | Sign in | Nkag mus | 2026-11-15 | machine-drafted, needs native review |
+
 ### `lib/i18n-documents.ts`
 
 | Key | Locale | English | Text | Added | Status |

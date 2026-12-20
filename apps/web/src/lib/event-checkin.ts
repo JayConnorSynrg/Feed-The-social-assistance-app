@@ -10,7 +10,7 @@
 // Rules (verbatim from the migration header, R2/R3/R4):
 //   - EARLY window opens 30 minutes before starts_at.
 //   - now <  starts_at - 30m            -> EARLY   ("Check in early")
-//   - starts_at - 30m <= now <= ends_at -> in window ("I'm here" -> confirmed)
+//   - starts_at - 30m <= now <= ends_at -> in window ("Check in" -> confirmed)
 //   - now >  ends_at                    -> ended
 //   - a person's rate = confirmed / (early-or-confirmed on ENDED occurrences)
 //   - a no-show is an EARLY row on an ended occurrence.
@@ -98,7 +98,7 @@ export function computeCheckinButton(input: CheckinButtonInput): CheckinButtonMo
   }
   if (nowMs >= windowOpensAtMs(startsAtMs)) {
     // In window: a first check-in OR an early row both become CONFIRMED presence.
-    return { kind: 'in_window', label: "I'm here", actionable: true, confirmsPresence: true }
+    return { kind: 'in_window', label: 'Check in', actionable: true, confirmsPresence: true }
   }
   // Before the window opens.
   if (myStatus === 'early') {

@@ -79,6 +79,36 @@ function announceInstant(startsAt: string, tz: string, days: number): Date {
   return startOfVenueDate(minusDays(venueDateKey(startsAt, tz), days), tz)
 }
 
+/** event_feed_next's status clause (:412-415): 'upcoming', or cancelled for a reason other than
+ *  'retired' / 'org_inactive' (then the date stays listed, as cancelled, until it ends). */
+function shownStatus(occ: FeedWindowOccurrence): boolean {
+  return (
+    occ.status === 'upcoming' ||
+    (occ.status === 'cancelled' && occ.cancel_reason !== 'retired' && occ.cancel_reason !== 'org_inactive')
+  )
+}
+
+/**
+ * Would event_feed_next's per-date clauses accept this date right now (:412-417, :420)? The event
+ * and its organization are taken as active — the caller passes dates of events the server already
+ * listed (upcoming_events). The Events tab's Calendar shows a date exactly when this is true.
+ */
+export function dateListed(
+  event: Pick<FeedWindowEvent, 'time_zone' | 'announce_days_before'>,
+  occ: FeedWindowOccurrence,
+  now: Date,
+): boolean {
+  return (
+    shownStatus(occ) &&
+    // :416 `AND eo.ends_at >= p_now`
+    Date.parse(occ.ends_at) >= now.getTime() &&
+    // :417 `AND eo.starts_at <= p_now + interval '32 days'`
+    Date.parse(occ.starts_at) <= now.getTime() + SCAN_CAP_MS &&
+    // :420 event_date_announced(p_now, eo.starts_at, ae.time_zone, ae.announce_days_before)
+    announced(now, occ.starts_at, event.time_zone, event.announce_days_before)
+  )
+}
+
 export function eventFeedStatus(
   event: FeedWindowEvent,
   next: FeedWindowOccurrence | null | undefined,
@@ -90,19 +120,10 @@ export function eventFeedStatus(
   // :419 `AND org.is_active`
   if (!orgActive) return { listed: false, reason: 'org_inactive' }
   if (!next) return { listed: false, reason: 'no_upcoming' }
-  // :412-415 status = 'upcoming' OR (cancelled AND cancel_reason IS DISTINCT FROM 'retired' / 'org_inactive')
-  const shownStatus =
-    next.status === 'upcoming' ||
-    (next.status === 'cancelled' && next.cancel_reason !== 'retired' && next.cancel_reason !== 'org_inactive')
-  if (!shownStatus) return { listed: false, reason: 'no_upcoming' }
+  if (!shownStatus(next)) return { listed: false, reason: 'no_upcoming' }
   // :416 `AND eo.ends_at >= p_now`
   if (Date.parse(next.ends_at) < now.getTime()) return { listed: false, reason: 'no_upcoming' }
-
-  // :417 `AND eo.starts_at <= p_now + interval '32 days'`
-  const withinScan = Date.parse(next.starts_at) <= now.getTime() + SCAN_CAP_MS
-  // :420 event_date_announced(p_now, eo.starts_at, ae.time_zone, ae.announce_days_before)
-  const isAnnounced = announced(now, next.starts_at, event.time_zone, event.announce_days_before)
-  if (withinScan && isAnnounced) return { listed: true }
+  if (dateListed(event, next, now)) return { listed: true }
 
   // Not yet: both clauses turn (and stay) true at the later of their two instants.
   const announceAt = announceInstant(next.starts_at, event.time_zone, event.announce_days_before).getTime()

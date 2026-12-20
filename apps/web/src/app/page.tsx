@@ -13,8 +13,8 @@ import { SettingsPanel } from '@/components/panels/settings-panel'
 import { DocumentsPanel } from '@/components/panels/documents-panel'
 import { WizardPanel } from '@/components/panels/wizard-panel'
 import { ProgramsPanel } from '@/components/panels/programs-panel'
-// PetitionsPanel, EventsPanel, BusinessesPanel are now rendered as subtabs inside
-// DocumentsPanel (applications) and FeedPanel (events, businesses, petitions) — not top-level panels.
+// EventsPanel, BusinessesPanel, OrganizationsPanel and PetitionsPanel are sections of FeedPanel
+// (opened from the ☰ drawer through PANEL_ALIASES in feed-shell.tsx), not top-level panels.
 import { useAuth } from '@/hooks/use-auth'
 import { PanelErrorBoundary } from '@/components/layout/panel-error-boundary'
 import { documentsAccess } from '@/lib/panel-access'

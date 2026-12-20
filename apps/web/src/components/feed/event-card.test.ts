@@ -261,7 +261,7 @@ describe('the shared card (render)', () => {
     expect(html).toContain('Capacity: 40')
     expect(html.indexOf('Venue time')).toBeGreaterThan(-1)
     expect(html.indexOf('Venue time')).toBeLessThan(html.indexOf('In 2 days'))
-    expect(html).toMatch(/<button[^>]*>Check in early<\/button>/)
+    expect(html).toMatch(/<button[^>]*data-control="checkin"[^>]*>(<svg[^]*?<\/svg>)?Check in early<\/button>/)
     expect(html).not.toContain('>Event<') // the "Event" marker is for the feed only
   })
 
@@ -299,7 +299,9 @@ describe('the shared card (render)', () => {
     expect(html).toContain('Sat, Oct 10 cancelled<')
     expect(html).not.toContain('next:')
     expect(html).not.toContain('10:00')
-    expect(html).not.toContain('<button')
+    // The tile keeps its Details toggle; no check-in control and no pill.
+    expect(html).not.toContain('data-control="checkin"')
+    expect(html).not.toContain('>Cancelled<')
   })
 
   it('the card is a named region: the article is labelled by its title', () => {
@@ -333,7 +335,8 @@ describe('the Events tab (render)', () => {
     expect(statusRegion(tab({ status: 'ready', items, checkin: { statuses: {}, anonClaims: new Set() }, loadedAt: 0 }))).toBe('')
     // The list's live region plus the (empty) card-notice region — the visible copies are hidden
     // from assistive tech, so nothing is announced twice.
-    expect(tab({ status: 'error' }).match(/role="(status|alert)"/g)).toHaveLength(2)
+    expect(tab({ status: 'error' }).match(/role="(status|alert)"/g)).toHaveLength(3)
+    expect(tab({ status: 'error' })).toMatch(/data-testid="events-result-count"><\/p>/)
     expect(tab({ status: 'error' })).toMatch(/data-testid="events-tab-notice"><\/p>/)
   })
 
@@ -355,11 +358,12 @@ describe('the Events tab (render)', () => {
     expect(panel).toMatch(/announce=\{announce\}/)
   })
 
-  it('error: translated message and a Retry of at least 24px with a focus ring', () => {
+  it('error: translated message and a Retry of at least 44px with a focus ring', () => {
     const html = tab({ status: 'error' })
     expect(html).toContain('>Events could not be loaded.</p>')
     const retry = html.match(/<button[^>]*>Try again<\/button>/)?.[0] ?? ''
-    expect(retry).toMatch(/min-h-6/)
+    // A primary target in variant D: at least 44px tall.
+    expect(retry).toMatch(/min-h-11/)
     expect(retry).toMatch(/min-w-6/)
     expect(retry).toMatch(/focus-visible:ring-2/)
   })

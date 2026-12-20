@@ -6,7 +6,7 @@
 // so the result is the same on every machine whatever its own zone.
 
 import { describe, it, expect } from 'vitest'
-import { eventFeedStatus, startOfVenueDate, type FeedWindowEvent, type FeedWindowOccurrence } from './event-feed-window'
+import { dateListed, eventFeedStatus, startOfVenueDate, type FeedWindowEvent, type FeedWindowOccurrence } from './event-feed-window'
 import { formatCalendarDate, venueDateKey } from './event-time'
 
 const NY = 'America/New_York'
@@ -131,5 +131,48 @@ describe('reasons', () => {
     const running = occ('2026-10-10T08:00:00Z', { ends_at: '2026-10-10T12:00:00Z' })
     expect(eventFeedStatus(ev(), running, true, now)).toEqual({ listed: true })
     expect(eventFeedStatus(ev(), running, true, at('2026-10-10T12:00:00.001Z'))).toEqual({ listed: false, reason: 'no_upcoming' })
+  })
+})
+
+// The Events tab's Calendar: each date of a listed event, clause by clause (event_feed_next
+// :412-417, :420), with the same instants as the rows above.
+describe('dateListed — one date, the per-date clauses of event_feed_next', () => {
+  const now = at('2026-10-08T04:00:00Z') // 00:00 EDT Oct 8
+  it('announced on its announce day (00:00 venue time, start date − 7), not a millisecond earlier', () => {
+    expect(dateListed(ev(), occ('2026-10-15T13:00:00Z'), now)).toBe(true)
+    expect(dateListed(ev(), occ('2026-10-15T13:00:00Z'), at('2026-10-08T03:59:59.999Z'))).toBe(false)
+  })
+  it('a later date of the same event is shown only once its own announce day comes', () => {
+    expect(dateListed(ev(), occ('2026-10-16T13:00:00Z'), now)).toBe(false)
+    expect(dateListed(ev(), occ('2026-10-16T13:00:00Z'), at('2026-10-09T04:00:00Z'))).toBe(true)
+  })
+  it('follows the event lead (0 days = the date itself)', () => {
+    expect(dateListed(ev({ announce_days_before: 0 }), occ('2026-10-15T13:00:00Z'), now)).toBe(false)
+    expect(dateListed(ev({ announce_days_before: 0 }), occ('2026-10-15T13:00:00Z'), at('2026-10-15T04:00:00Z'))).toBe(true)
+  })
+  it('ended dates leave at ends_at (inclusive)', () => {
+    const d = occ('2026-10-08T13:00:00Z')
+    expect(dateListed(ev(), d, at(d.ends_at))).toBe(true)
+    expect(dateListed(ev(), d, at(new Date(Date.parse(d.ends_at) + 1).toISOString()))).toBe(false)
+  })
+  it('cancelled by an admin or a rule change stays (as cancelled); retired / org_inactive / completed do not', () => {
+    const d = (status: string, cancel_reason: string | null) => occ('2026-10-15T13:00:00Z', { status, cancel_reason })
+    expect(dateListed(ev(), d('cancelled', 'admin'), now)).toBe(true)
+    expect(dateListed(ev(), d('cancelled', 'rule_changed'), now)).toBe(true)
+    expect(dateListed(ev(), d('cancelled', null), now)).toBe(true)
+    expect(dateListed(ev(), d('cancelled', 'retired'), now)).toBe(false)
+    expect(dateListed(ev(), d('cancelled', 'org_inactive'), now)).toBe(false)
+    expect(dateListed(ev(), d('completed', null), now)).toBe(false)
+  })
+  it('the 32-day scan cap (a 30-day lead in a far zone)', () => {
+    const far = ev({ announce_days_before: 30, time_zone: 'Pacific/Kiritimati' })
+    const d = occ('2026-11-09T10:00:00Z')
+    expect(dateListed(far, d, at('2026-10-08T04:00:00Z'))).toBe(Date.parse(d.starts_at) <= Date.parse('2026-10-08T04:00:00Z') + 32 * 86_400_000)
+  })
+  it('agrees with eventFeedStatus for the soonest date', () => {
+    for (const t of ['2026-10-07T03:00:00Z', '2026-10-08T04:00:00Z', '2026-10-15T20:00:00Z']) {
+      const n = occ('2026-10-15T13:00:00Z')
+      expect(dateListed(ev(), n, at(t))).toBe(eventFeedStatus(ev(), n, true, at(t)).listed)
+    }
   })
 })

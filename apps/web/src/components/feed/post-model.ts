@@ -20,7 +20,8 @@
 
 import type { Database } from '@feed/database'
 import type { Locale } from '@/lib/i18n'
-import { eventFormT, formatMessage, type EventFormMessages } from '@/lib/i18n-event-forms'
+import { eventFormT, type EventFormMessages } from '@/lib/i18n-event-forms'
+import { formatMessage } from '@/lib/format-message'
 import { formatShortDate, isKnownTimeZone, relativeTimeText, venueDateKey } from '@/lib/event-time'
 import { parseRecurrenceRule, type RecurrenceRule } from '@/lib/event-recurrence'
 import { formatCancelledNotice, formatRecurrence } from '@/lib/event-recurrence-format'

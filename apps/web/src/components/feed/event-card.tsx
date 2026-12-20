@@ -3,18 +3,24 @@
 // event-card.tsx
 // Owner: Jelal Connor / SYNRG SCALING, LLC
 //
-// The one event card members see — in the ranked community feed (W1.6b) and in the Events tab.
+// The one event card members see — in the ranked community feed (W1.6b) and in the Events section.
 // It shows the event's next shown date (one card per event), its repeat pattern ("Every week on
 // Saturday · Next: Sat, Oct 24"), the cancelled date that comes before it ("Sat, Oct 10
-// cancelled — next: Sat, Oct 24"), and reuses the W1.6a check-in logic end-to-end: the button
-// state comes from computeCheckinButton and tapping opens the CheckinSheet, which calls the
-// check_in SECDEF RPC and shows guests the create-account prompt. A platform admin or an admin of
-// the event's organization also gets the card's ⋯ menu (edit the event, add dates, cancel this
-// date, Edit in admin — components/events/event-card-admin-menu.tsx); everyone else sees no menu.
+// cancelled — next: Sat, Oct 24"), and the check-in state from computeCheckinButton. "Check in" /
+// "Check in early" opens the inline check-in step (components/events/event-checkin-step.tsx) in the
+// card — tap 1; its submit is tap 2 (owner decision 1a: the pull-up sheet is gone everywhere).
+// In the Events section (surface 'events-tab') the card is variant D's tile
+// (docs/design/mobile/sections): a date block, the action bar (Check in + Details) and a region that
+// expands in place (the check-in step, capacity, notes); the section keeps one tile open at a time
+// (expanded / onExpandedChange). In the feed digest the card keeps its feed layout.
+// A platform admin or an admin of the event's organization also gets the card's ⋯ menu (edit the
+// event, add dates, cancel this date, Edit in admin — components/events/event-card-admin-menu.tsx);
+// everyone else sees no menu.
 
-import { useId, useRef, useState } from 'react'
-import { Calendar, CalendarClock, CalendarX, MapPin, Repeat, Users } from 'lucide-react'
-import { CheckinSheet, type CheckinOccurrence } from '@/components/panels/checkin-sheet'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Calendar, CalendarClock, CalendarX, Check, MapPin, Repeat, Users } from 'lucide-react'
+import { EventCheckinStep } from '@/components/events/event-checkin-step'
+import { headerTapToggles, TileActionBar, TileDetailsButton } from '@/components/community/tile'
 import {
   computeCheckinButton,
   type MyCheckinStatus,
@@ -23,17 +29,22 @@ import {
 import {
   type EventCardItem,
   eventCancelledLine,
+  eventCardDay,
   eventCardHasDate,
   eventRepeatLine,
   eventTimingLabel,
   distanceBucketLabel,
 } from '@/components/feed/post-model'
 import { dir, type Locale } from '@/lib/i18n'
-import { formatEventWhen } from '@/lib/event-time'
+import { formatCalendarDate, formatEventWhen, isKnownTimeZone, venueDateKey } from '@/lib/event-time'
 import { checkinButtonLabel, eventFormT, eventTypeColor, eventTypeLabel } from '@/lib/i18n-event-forms'
 import { formatMessage } from '@/lib/format-message'
 import { eventMemberT } from '@/lib/i18n-event-member'
+import { communityT } from '@/lib/i18n-community-sections'
 import { EventCardAdminMenu, type EventCardChange, type EventMenuSource } from '@/components/events/event-card-admin-menu'
+
+/** What opened a tile (community.tile.expand source). */
+export type TileExpandSource = 'details' | 'header' | 'checkin'
 
 export interface EventCardProps {
   event: EventCardItem
@@ -49,8 +60,9 @@ export interface EventCardProps {
   myStatus: MyCheckinStatus
   /** True when the member already spent their one anonymous check-in here. */
   anonymousClaimed: boolean
-  /** After a successful check-in (when the sheet closes): the date's id and the check_in answer
-   *  (null when unknown — the caller re-reads). */
+  /** After a check-in: the date's id and the check_in answer — at once when the answer is known;
+   *  when it is unknown (null, the caller re-reads) once the step closes, so the confirmation stays
+   *  on screen until then. */
   onCheckedIn: (occurrenceId: string, result: string | null) => void
   /** The clock the card reads (tests); defaults to the time the card mounts. */
   now?: number
@@ -60,6 +72,10 @@ export interface EventCardProps {
   highlighted?: boolean
   /** Its admin changed the event from the card's ⋯ menu: the owner re-reads this card. */
   onManaged?: (eventId: string, change: EventCardChange) => void
+  /** Events section: the tile is open (the section keeps one open at a time). */
+  expanded?: boolean
+  /** Events section: open / close this tile. */
+  onExpandedChange?: (next: boolean, source: TileExpandSource) => void
 }
 
 /** The deep-link highlight: a lime-700 ring outside the card (4.96:1 on the white offset, 4.75:1 on
@@ -92,17 +108,37 @@ export function EventCard({
   viewerTz,
   highlighted = false,
   onManaged,
+  expanded: expandedProp,
+  onExpandedChange,
 }: EventCardProps) {
-  const [sheetOpen, setSheetOpen] = useState(false)
-  const [checkinOccurrence, setCheckinOccurrence] = useState<CheckinOccurrence | null>(null)
-  const [confirmsPresence, setConfirmsPresence] = useState(false)
-  const [hasTracked, setHasTracked] = useState(false)
+  const isTile = surface === 'events-tab'
+  // The inline check-in step (tap 1 opened it). In the feed the step is the card's only expansion.
+  const [stepOpen, setStepOpen] = useState(false)
+  const expanded = isTile ? (expandedProp ?? false) : stepOpen
+  // The section closed this tile (another one opened): its step closes with it.
+  if (isTile && !expanded && stepOpen) setStepOpen(false)
 
   const titleId = useId()
+  const regionId = useId()
   const articleRef = useRef<HTMLElement>(null)
-  // Set when the sheet closes after a check-in: the button that opened it may have become a
-  // status pill, so focus returns to the card itself instead.
-  const focusCardOnClose = useRef(false)
+  const stepHeadingRef = useRef<HTMLParagraphElement>(null)
+  const checkinButtonRef = useRef<HTMLButtonElement>(null)
+  const detailsRef = useRef<HTMLButtonElement>(null)
+  const focusStep = useRef(false)
+  // A check-in whose answer is unknown is reported when the step closes (the caller re-reads, and
+  // the confirmation stays on screen until then).
+  const unknownResult = useRef(false)
+
+  useEffect(() => {
+    if (stepOpen && focusStep.current) {
+      focusStep.current = false
+      stepHeadingRef.current?.focus()
+    }
+    if (!stepOpen && unknownResult.current) {
+      unknownResult.current = false
+      onCheckedIn(event.occurrenceId, null)
+    }
+  }, [stepOpen, onCheckedIn, event.occurrenceId])
 
   // Mount-time "now" (lazy initializer — pure at render; a load remounts the card with a fresh
   // clock). Drives the check-in window + timing label.
@@ -137,26 +173,199 @@ export function EventCard({
     anonymousClaimed,
   })
 
-  const openSheet = () => {
-    setCheckinOccurrence({
-      id: event.occurrenceId,
-      starts_at: event.startsAt,
-      ends_at: event.endsAt,
-      event: {
-        title: event.title,
-        location_name: event.locationName,
-        time_zone: event.timeZone,
-        organization: event.orgName ? { name: event.orgName } : null,
-      },
-    })
-    setConfirmsPresence(btn.confirmsPresence)
-    // Hide the anonymous option once the member already holds a tracked row (M2).
-    setHasTracked(myStatus !== 'none')
-    setSheetOpen(true)
+  const openStep = () => {
+    focusStep.current = true
+    setStepOpen(true)
+    if (isTile && !expanded) onExpandedChange?.(true, 'checkin')
   }
+  const closeStep = () => {
+    setStepOpen(false)
+    // The check-in button comes back in the bar: focus returns to it.
+    requestAnimationFrame(() => (checkinButtonRef.current ?? articleRef.current)?.focus())
+  }
+  const toggleTile = (source: TileExpandSource) => {
+    if (expanded) setStepOpen(false)
+    onExpandedChange?.(!expanded, source)
+  }
+  const onDone = useCallback(
+    (result: string | null) => {
+      if (result === null) unknownResult.current = true
+      else onCheckedIn(event.occurrenceId, result)
+    },
+    [onCheckedIn, event.occurrenceId],
+  )
 
   const live = hasDate && timing.isLive
-  const showBadges = surface === 'feed' || live || event.isExtraDate
+  const buttonLabel = checkinButtonLabel(btn.kind, btn.label, locale)
+
+  // The check-in control: the button (tap 1) or the state pill. While the step is open it replaces
+  // the button, so the card has one check-in control.
+  const checkinControl: ReactNode =
+    !offersCheckin || stepOpen ? null : btn.actionable ? (
+      <button
+        ref={checkinButtonRef}
+        type="button"
+        data-control="checkin"
+        onClick={openStep}
+        className={
+          isTile
+            ? 'flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[#4a5d23] px-3 text-sm font-semibold text-white transition-colors hover:bg-[#3d4d1c] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700 focus-visible:ring-offset-2'
+            : 'self-start min-h-11 text-sm font-semibold px-4 rounded-xl bg-[#4a5d23] hover:bg-[#3d4d1c] text-white transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700 focus-visible:ring-offset-2'
+        }
+      >
+        {isTile && <Check className="h-4 w-4" aria-hidden="true" />}
+        {buttonLabel}
+      </button>
+    ) : (
+      <span
+        className={`${isTile ? 'flex min-h-11 items-center justify-center text-center' : 'self-start'} text-xs font-semibold px-3 py-1.5 rounded-xl ${
+          btn.kind === 'attended' || btn.kind === 'checked_early' || btn.kind === 'anonymous'
+            ? 'bg-lime-100 text-lime-800'
+            : 'bg-stone-100 text-stone-700'
+        }`}
+      >
+        {buttonLabel}
+      </span>
+    )
+
+  const step = stepOpen ? (
+    <EventCheckinStep
+      ref={stepHeadingRef}
+      occurrenceId={event.occurrenceId}
+      locale={locale}
+      confirmsPresence={btn.confirmsPresence}
+      hasTrackedRow={myStatus !== 'none'}
+      when={when.text}
+      place={event.locationName}
+      onDone={onDone}
+      onCancel={closeStep}
+    />
+  ) : null
+
+  const capacityLine = event.capacity != null && (
+    <div className="flex items-center gap-1.5 text-xs text-stone-700">
+      <Users className="w-3.5 h-3.5 text-stone-600 flex-shrink-0" aria-hidden="true" />
+      <span>{formatMessage(eventMemberT(locale, 'cardCapacity'), { n: event.capacity })}</span>
+    </div>
+  )
+  const notesLine = event.notes && <p className="text-xs text-stone-700 leading-relaxed">{event.notes}</p>
+  const repeat = repeatLine && (
+    <p className="flex items-start gap-1.5 text-sm text-stone-700" data-testid="event-repeat">
+      <Repeat className="w-3.5 h-3.5 mt-0.5 text-stone-600 flex-shrink-0" aria-hidden="true" />
+      <span>{repeatLine}</span>
+    </p>
+  )
+  const cancelled = cancelledLine && (
+    <p
+      className="flex items-start gap-1.5 text-sm font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1"
+      data-testid="event-cancelled"
+    >
+      <CalendarX className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" aria-hidden="true" />
+      <span>{cancelledLine}</span>
+    </p>
+  )
+  const whenLine = hasDate && (
+    <div className="flex items-start gap-1.5 text-sm text-stone-700">
+      <Calendar className="w-3.5 h-3.5 mt-0.5 text-stone-600 flex-shrink-0" aria-hidden="true" />
+      <span>
+        {when.text}
+        {when.venue && <span className="block text-xs text-stone-600">{when.venue}</span>}
+        {!timing.isLive && <span className="block text-stone-600">{timing.label}</span>}
+      </span>
+    </div>
+  )
+  const locationLine = location && (
+    <div className="flex items-start gap-1.5 text-sm text-stone-700">
+      <MapPin className="w-3.5 h-3.5 mt-0.5 text-stone-600 flex-shrink-0" aria-hidden="true" />
+      <span>
+        {location}
+        {distanceLabel && <span className="text-stone-600"> · {distanceLabel}</span>}
+      </span>
+    </div>
+  )
+  const liveBadge = live && (
+    <span className="inline-flex items-center gap-1 text-xs font-semibold text-white bg-[#4a5d23] px-2 py-0.5 rounded-full">
+      <CalendarClock className="w-3 h-3" aria-hidden="true" /> {timing.label}
+    </span>
+  )
+  const extraBadge = event.isExtraDate && (
+    <span className="text-xs font-semibold text-stone-700 bg-stone-200 px-2 py-0.5 rounded-full">{eventFormT(locale, 'extraDateBadge')}</span>
+  )
+  const walkIn = !event.requiresRegistration && (
+    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-green-100 text-green-800">{eventFormT(locale, 'cardWalkIn')}</span>
+  )
+  const adminMenu = <EventCardAdminMenu event={event} locale={locale} source={eventAdminSource(surface)} onChanged={onManaged} />
+  const ring = highlighted ? ` ${EVENT_CARD_HIGHLIGHT}` : ''
+
+  if (isTile) {
+    const tz = isKnownTimeZone(event.timeZone) ? event.timeZone : 'UTC'
+    const dayKey = venueDateKey(eventCardDay(event), tz)
+    return (
+      <article
+        ref={articleRef}
+        tabIndex={-1}
+        aria-labelledby={titleId}
+        lang={locale}
+        dir={dir(locale)}
+        data-event-id={event.eventId}
+        data-occurrence-id={event.occurrenceId}
+        className={`bg-white/95 border rounded-2xl shadow-sm flex flex-col focus:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700 ${
+          expanded ? 'ring-2 ring-lime-200 md:col-span-2' : 'border-stone-200'
+        }${ring}`}
+      >
+        <div
+          data-tile-header=""
+          className="flex gap-3 p-4"
+          onClick={(e) => {
+            if (!headerTapToggles(e)) return
+            toggleTile('header')
+            detailsRef.current?.focus()
+          }}
+        >
+          <div aria-hidden="true" className={`flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-xl text-white ${offersCheckin ? 'bg-[#4a5d23]' : 'bg-stone-500'}`}>
+            <span className="text-xs font-semibold leading-none">{formatCalendarDate(dayKey, locale, { weekday: 'short' })}</span>
+            <span className="text-xl font-bold leading-tight">{formatCalendarDate(dayKey, locale, { day: 'numeric' })}</span>
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <div className="flex items-start justify-between gap-2">
+              <Title id={titleId} className="min-w-0 break-words text-base font-semibold leading-snug text-stone-900">
+                {event.title}
+              </Title>
+              {adminMenu}
+            </div>
+            {event.orgName && <p className="text-xs font-medium text-stone-700">{event.orgName}</p>}
+            {repeat}
+            {cancelled}
+            {whenLine}
+            {locationLine}
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${eventTypeColor(event.eventType)}`}>{typeLabel}</span>
+              {walkIn}
+              {liveBadge}
+              {extraBadge}
+            </div>
+          </div>
+        </div>
+        <TileActionBar>
+          {checkinControl}
+          <TileDetailsButton
+            ref={detailsRef}
+            expanded={expanded}
+            controls={regionId}
+            label={communityT(locale, expanded ? 'hideDetails' : 'details')}
+            itemName={event.title}
+            onToggle={() => toggleTile('details')}
+            wide={checkinControl === null}
+          />
+        </TileActionBar>
+        <div id={regionId} hidden={!expanded} className="flex flex-col gap-3 border-t border-stone-200 px-4 py-3 empty:hidden">
+          {step}
+          {capacityLine}
+          {notesLine}
+        </div>
+      </article>
+    )
+  }
 
   return (
     <article
@@ -166,27 +375,15 @@ export function EventCard({
       lang={locale}
       dir={dir(locale)}
       data-event-id={event.eventId}
-      className={`bg-stone-50/95 border border-stone-200 rounded-2xl p-5 shadow-sm flex flex-col gap-2 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700${highlighted ? ` ${EVENT_CARD_HIGHLIGHT}` : ''}`}
+      className={`bg-stone-50/95 border border-stone-200 rounded-2xl p-5 shadow-sm flex flex-col gap-2 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700${ring}`}
     >
-      {showBadges && (
-        <div className="flex flex-wrap items-center gap-2">
-          {surface === 'feed' && (
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-lime-800 bg-lime-100 px-2 py-0.5 rounded-full">
-              <Calendar className="w-3 h-3" aria-hidden="true" /> {eventFormT(locale, 'cardEventBadge')}
-            </span>
-          )}
-          {live && (
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-white bg-[#4a5d23] px-2 py-0.5 rounded-full">
-              <CalendarClock className="w-3 h-3" aria-hidden="true" /> {timing.label}
-            </span>
-          )}
-          {event.isExtraDate && (
-            <span className="text-xs font-semibold text-stone-700 bg-stone-200 px-2 py-0.5 rounded-full">
-              {eventFormT(locale, 'extraDateBadge')}
-            </span>
-          )}
-        </div>
-      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="inline-flex items-center gap-1 text-xs font-semibold text-lime-800 bg-lime-100 px-2 py-0.5 rounded-full">
+          <Calendar className="w-3 h-3" aria-hidden="true" /> {eventFormT(locale, 'cardEventBadge')}
+        </span>
+        {liveBadge}
+        {extraBadge}
+      </div>
 
       {event.orgName && <p className="text-xs text-stone-600 font-medium">{event.orgName}</p>}
 
@@ -197,105 +394,19 @@ export function EventCard({
             {typeLabel}
           </span>
           {/* Organization / platform admins only (after hydration); nothing for anyone else. */}
-          <EventCardAdminMenu event={event} locale={locale} source={eventAdminSource(surface)} onChanged={onManaged} />
+          {adminMenu}
         </div>
       </div>
 
-      {repeatLine && (
-        <p className="flex items-start gap-1.5 text-sm text-stone-700" data-testid="event-repeat">
-          <Repeat className="w-3.5 h-3.5 mt-0.5 text-stone-500 flex-shrink-0" aria-hidden="true" />
-          <span>{repeatLine}</span>
-        </p>
-      )}
-
-      {cancelledLine && (
-        <p
-          className="flex items-start gap-1.5 text-sm font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1"
-          data-testid="event-cancelled"
-        >
-          <CalendarX className="w-3.5 h-3.5 mt-0.5 flex-shrink-0" aria-hidden="true" />
-          <span>{cancelledLine}</span>
-        </p>
-      )}
-
-      {hasDate && (
-        <div className="flex items-start gap-1.5 text-sm text-stone-700">
-          <Calendar className="w-3.5 h-3.5 mt-0.5 text-stone-500 flex-shrink-0" aria-hidden="true" />
-          <span>
-            {when.text}
-            {when.venue && <span className="block text-xs text-stone-600">{when.venue}</span>}
-            {!timing.isLive && <span className="block text-stone-600">{timing.label}</span>}
-          </span>
-        </div>
-      )}
-
-      {location && (
-        <div className="flex items-center gap-1.5 text-sm text-stone-600">
-          <MapPin className="w-3.5 h-3.5 text-stone-500 flex-shrink-0" aria-hidden="true" />
-          <span>
-            {location}
-            {distanceLabel && <span className="text-stone-600"> · {distanceLabel}</span>}
-          </span>
-        </div>
-      )}
-
-      {event.capacity != null && (
-        <div className="flex items-center gap-1.5 text-xs text-stone-600">
-          <Users className="w-3.5 h-3.5 text-stone-500 flex-shrink-0" aria-hidden="true" />
-          <span>{formatMessage(eventMemberT(locale, 'cardCapacity'), { n: event.capacity })}</span>
-        </div>
-      )}
-
-      {event.notes && <p className="text-xs text-stone-600 leading-relaxed">{event.notes}</p>}
-
-      {!event.requiresRegistration && (
-        <span className="self-start text-xs font-semibold px-2 py-0.5 rounded-full bg-green-100 text-green-800">
-          {eventFormT(locale, 'cardWalkIn')}
-        </span>
-      )}
-
-      {!offersCheckin ? null : btn.actionable ? (
-        <button
-          type="button"
-          onClick={openSheet}
-          className="self-start min-h-6 text-xs font-semibold px-3 py-1.5 rounded-xl bg-[#4a5d23] hover:bg-[#3d4d1c] text-white transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700 focus-visible:ring-offset-2"
-        >
-          {checkinButtonLabel(btn.kind, btn.label, locale)}
-        </button>
-      ) : (
-        <span
-          className={`self-start text-xs font-semibold px-3 py-1.5 rounded-xl ${
-            btn.kind === 'attended' || btn.kind === 'checked_early' || btn.kind === 'anonymous'
-              ? 'bg-lime-100 text-lime-800'
-              : 'bg-stone-100 text-stone-600'
-          }`}
-        >
-          {checkinButtonLabel(btn.kind, btn.label, locale)}
-        </span>
-      )}
-
-      {checkinOccurrence && (
-        <CheckinSheet
-          occurrence={checkinOccurrence}
-          open={sheetOpen}
-          confirmsPresence={confirmsPresence}
-          hasTrackedRow={hasTracked}
-          onOpenChange={(open) => {
-            setSheetOpen(open)
-            if (!open) setCheckinOccurrence(null)
-          }}
-          onSuccess={(result) => {
-            focusCardOnClose.current = true
-            onCheckedIn(event.occurrenceId, result)
-          }}
-          onCloseAutoFocus={(e) => {
-            if (!focusCardOnClose.current) return
-            focusCardOnClose.current = false
-            e.preventDefault()
-            articleRef.current?.focus()
-          }}
-        />
-      )}
+      {repeat}
+      {cancelled}
+      {whenLine}
+      {locationLine}
+      {capacityLine}
+      {notesLine}
+      {walkIn && <span className="self-start">{walkIn}</span>}
+      {checkinControl}
+      {step}
     </article>
   )
 }

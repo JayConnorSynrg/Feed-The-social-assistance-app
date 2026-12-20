@@ -1,6 +1,6 @@
 // i18n-event-member.test.ts
-// Member event copy (Events tab heading, capacity, check-in sheet): parity across the 14 locales,
-// placeholders kept, check_in refusals mapped to translated messages, and the check-in sheet
+// Member event copy (Events tab heading, capacity, inline check-in step): parity across the 14 locales,
+// placeholders kept, check_in refusals mapped to translated messages, and the inline check-in step
 // rendering through the dictionaries instead of English literals.
 
 import { describe, it, expect, vi } from 'vitest'
@@ -13,7 +13,6 @@ vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ isAnonymous: false, user:
 
 import { checkinErrorKey, eventMemberMessages, eventMemberT, type EventMemberMessages } from './i18n-event-member'
 import { messages, type Locale } from './i18n'
-import { checkinResultOnClose } from '@/components/panels/checkin-sheet'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { CreateAccountPrompt } from '@/components/guest/create-account-prompt'
@@ -63,62 +62,37 @@ describe('check_in refusals reach the member translated (checkinErrorKey)', () =
   })
 })
 
-describe('check-in sheet copy comes from the dictionaries', () => {
-  const sheet = readFileSync(fileURLToPath(new URL('../components/panels/checkin-sheet.tsx', import.meta.url)), 'utf8')
+describe('inline check-in step copy comes from the dictionaries', () => {
+  const step = readFileSync(fileURLToPath(new URL('../components/events/event-checkin-step.tsx', import.meta.url)), 'utf8')
   it('uses the existing check-in keys and the member dictionary', () => {
-    expect(sheet).toMatch(/eventFormT\(locale, confirmsPresence \? 'checkinHere' : 'checkinEarly'\)/)
-    expect(sheet).toMatch(/aria-label=\{t\('householdDecrease'\)\}/)
-    expect(sheet).toMatch(/aria-label=\{t\('householdIncrease'\)\}/)
-    expect(sheet).toMatch(/setError\(checkinErrorKey\(rpcError\.message\)\)/)
-    expect(sheet).toMatch(/lang=\{locale\}\s+dir=\{dir\(locale\)\}/)
+    expect(step).toMatch(/eventFormT\(locale, confirmsPresence \? 'checkinHere' : 'checkinEarly'\)/)
+    expect(step).toMatch(/aria-label=\{t\('householdDecrease'\)\}/)
+    expect(step).toMatch(/aria-label=\{t\('householdIncrease'\)\}/)
+    expect(step).toMatch(/error_class = checkinErrorKey\(error\.message\)/)
+    expect(step).toMatch(/linkLabel=\{t\('createAccount'\)\}/)
   })
   it('has no English literals left in the member-facing text', () => {
-    const code = sheet.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+    const code = step.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
     // M-S1 (break-it): restoring any of these literals fails here.
     for (const literal of [
       'Decrease household size', 'Increase household size', 'Household size', 'Check in anonymously',
       "I'm here", 'Check in early', 'Checking in', 'Counted anonymously', 'on the list', 'checked in!',
-      'Thank you for being here', 'Create a free account', "'person'", "'people'", 'Failed to check in',
+      'Thank you for being here', 'Create a free account', 'Sign in to check in', "'Cancel'", 'Failed to check in',
     ]) {
       expect(code, literal).not.toContain(literal)
     }
-    expect(sheet).not.toMatch(/setError\(rpcError\.message\)/)
-    expect(code).not.toContain("'Close'")
-    expect(sheet).not.toMatch(/text-stone-(400|500)/)
+    expect(step).not.toMatch(/setError\(error\.message\)/)
+    expect(step).not.toMatch(/text-stone-(400|500)/)
   })
-})
-
-describe('check-in sheet: translated chrome, confirmation stays until dismissed', () => {
-  const sheet = readFileSync(fileURLToPath(new URL('../components/panels/checkin-sheet.tsx', import.meta.url)), 'utf8')
-
-  it('replaces the English default close button with a translated one; no empty description', () => {
-    // M-B1 (break-it): dropping hideDefaultClose brings back the English "Close".
-    expect(sheet).toMatch(/hideDefaultClose\n/)
-    expect(sheet).toMatch(/aria-describedby=\{undefined\}/)
-    expect(sheet).toMatch(/<span className="sr-only">\{t\('closeSheet'\)\}<\/span>/)
-    expect(sheet).toMatch(/linkLabel=\{t\('createAccount'\)\}/)
-  })
-
   it('the guest link renders the translated label (English stays the default for other callers)', () => {
     const es = renderToStaticMarkup(h(CreateAccountPrompt, { message: 'm', linkLabel: eventMemberT('es', 'createAccount') }))
     expect(es).toContain('>Crear cuenta gratuita</a>')
     expect(renderToStaticMarkup(h(CreateAccountPrompt, {}))).toContain('>Create free account</a>')
   })
-
-  it('reports the check-in only when the sheet closes after success', () => {
-    // M-H1 (break-it): reporting on submit (or on open) reloads the list under the open sheet.
-    expect(checkinResultOnClose(true, true, 'early')).toBeNull()
-    expect(checkinResultOnClose(false, false, null)).toBeNull()
-    expect(checkinResultOnClose(false, true, 'early')).toEqual({ result: 'early' })
-    expect(checkinResultOnClose(false, true, null)).toEqual({ result: null })
-    const submit = sheet.slice(sheet.indexOf('const handleSubmit'), sheet.indexOf('const handleOpenChange'))
-    expect(submit).not.toMatch(/onSuccess/)
-  })
-
-  it('the confirmation is announced once: its heading takes focus (no extra live region), with a visible focus ring', () => {
+  it('the confirmation is announced once: it takes focus (no extra live region), with a visible focus ring', () => {
     // M-S4 (break-it): a role="status" wrapper on top of the focus move reads the title twice.
-    expect(sheet).not.toMatch(/role="status"/)
-    expect(sheet.match(/ref=\{successHeadingRef\} tabIndex=\{-1\} className="[^"]*focus-visible:ring-2 focus-visible:ring-lime-700[^"]*"/g)).toHaveLength(3)
-    expect(sheet).toMatch(/if \(success\) successHeadingRef\.current\?\.focus\(\)/)
+    expect(step).not.toMatch(/role="status"/)
+    expect(step).toMatch(/ref=\{successRef\} tabIndex=\{-1\} className=\{`[^`]*\$\{focusRing\}`\}/)
+    expect(step).toMatch(/if \(result\) successRef\.current\?\.focus\(\)/)
   })
 })
