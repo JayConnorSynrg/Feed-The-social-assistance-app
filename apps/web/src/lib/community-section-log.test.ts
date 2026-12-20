@@ -22,7 +22,7 @@ describe('community.section.search payload', () => {
     }
   })
   it('the same for every section', () => {
-    for (const section of ['businesses', 'organizations'] as const) {
+    for (const section of ['businesses', 'organizations', 'petitions'] as const) {
       expect(JSON.stringify(sectionSearchAttrs(section, 'zzpantryzz', 2))).not.toContain('pantry')
     }
   })
@@ -46,6 +46,8 @@ describe('every logger call in the sections passes the query only through sectio
     '../components/community/use-directory-section.ts',
     '../components/panels/businesses-panel.tsx',
     '../components/panels/organizations-panel.tsx',
+    '../components/panels/petitions-panel.tsx',
+    '../hooks/use-petitions.ts',
     './business-tile-data.ts',
   ]
   /** The text of each logEvent( / withMetric( / logger.x( call, through its closing parenthesis. */

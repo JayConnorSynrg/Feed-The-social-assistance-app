@@ -718,7 +718,10 @@ export function FeedPanel() {
   const reviewOpenerRef = useRef<HTMLElement | null>(null)
   const reviewPostIdRef = useRef<string | null>(null)
   const { followingIds, fetchFollowing, follow: doFollow, unfollow: doUnfollow, error: followError } = useFollows()
-  const { petitions: petitionsList, sign: signPetition, signingId: signingPetitionId } = usePetitions()
+  // The one petitions load for the whole surface: the feed's petition cards read it, and the
+  // Petitions section (PetitionsPanel, mounted below) is handed the same instance.
+  const petitionsData = usePetitions()
+  const { petitions: petitionsList, sign: signPetition, signingId: signingPetitionId } = petitionsData
 
 
   // Sync subtab when panelParams.subtab changes (e.g. back-button hash navigation)
@@ -2288,7 +2291,7 @@ export function FeedPanel() {
           aria-label={feedChromeT(locale, 'tabPetitions')}
           className="flex-1 overflow-y-auto p-1"
         >
-          <PetitionsPanel />
+          <PetitionsPanel data={petitionsData} />
         </div>
       ) : (
         <div

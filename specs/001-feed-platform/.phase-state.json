@@ -1067,6 +1067,16 @@
       "migration": null,
       "checklist": "1.6.65",
       "note": "PR-2 of page F (variant D): Businesses + Organizations as B tiles on the shared kit (search, chips, Call/Website bar, Details, Open full page); one batched cover read + one hours read; tile action names as one aria-label string (Details, <title>)."
+    },
+    "feed-sections-petitions-d": {
+      "status": "BUILT_PR_OPEN",
+      "branch": "feature/feed-sections-petitions-d",
+      "fixRound1": "Sign disclosure (signing-as + retention notice) always visible directly above Sign, out of Details; shared Sign/Withdraw button ignores taps for 600 ms after it flips (aria-disabled, focus kept). petitions-panel.dom.test.ts 3, i18n test updated, mobile-sections-petitions.spec.ts 7/7 (signed-in disclosure at 320 + 390).",
+      "pr": 266,
+      "base": "develop acef9ab",
+      "migration": null,
+      "checklist": "1.6.66",
+      "note": "PR-3 of page F (variant D): Petitions as B tiles on the shared kit (search, cause chips inside All/Signed, large count, Sign/Withdraw + Details bar); usePetitions single-flight sign/withdraw, first-party withdraw log, one fetch shared by FeedPanel and PetitionsPanel."
     }
   }
 }
