@@ -84,8 +84,9 @@ for (const viewport of PHONES) {
         await drawer.locator(`[data-control="b-dr-section-${section}"]`).tap()
         await expect(drawer).toBeHidden()
         await expect(page.locator(`#feed-panel-${section}`)).toBeVisible()
-        // Every section names itself with a visible h2 (the drawer replaced the tab that did).
-        await expect(page.locator(`#feed-panel-${section} h2`).first()).toBeVisible()
+        // Every section names itself with a visible heading (the drawer replaced the tab that did);
+        // Messages gained its h2 in the guest / empty states.
+        await expect(page.locator(`#feed-panel-${section}`).locator('h1, h2').first()).toBeVisible()
         await noOverflow(page)
       }
       // The active section is marked in the drawer, and only it.
