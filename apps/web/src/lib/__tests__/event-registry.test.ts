@@ -134,3 +134,13 @@ describe('map phone telemetry labels', () => {
     expect(EVENT_REGISTRY['map.location.resolve']).toEqual(['outcome', 'width_bucket'])
   })
 })
+
+describe('app shell navigation telemetry labels', () => {
+  // One row per drawer open and per panel switch: closed labels only (a panel id, the surface it
+  // came from — drawer | side_menu | deeplink — and a coarse width class). No ids, coordinates
+  // or typed text.
+  it('nav.drawer.open and nav.panel.switch register exactly their labels', () => {
+    expect(EVENT_REGISTRY['nav.drawer.open']).toEqual(['width_bucket'])
+    expect(EVENT_REGISTRY['nav.panel.switch']).toEqual(['panel', 'source', 'width_bucket'])
+  })
+})

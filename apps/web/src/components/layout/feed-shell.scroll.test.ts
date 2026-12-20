@@ -30,7 +30,7 @@ describe('regionScrollsWithCard', () => {
 
 describe('card-scroll class wiring', () => {
   it('the card scroller pads its end and the region grows only in card-scroll mode', () => {
-    expect(shell).toContain("growsWithCard ? 'pb-6' : 'pb-0'")
+    expect(shell).toMatch(/overflow-y-auto p-4 lg:p-6/)
     expect(shell).toContain("growsWithCard ? 'min-h-full' : 'h-full'")
     expect(shell).toContain('const growsWithCard = regionScrollsWithCard(activePanel, panelParams?.subtab)')
   })
@@ -44,10 +44,10 @@ describe('card-scroll class wiring', () => {
   })
 })
 
-describe('mobile bottom nav', () => {
-  it('marks the active tab aria-current="page" and inactive labels are stone-600 (4.5:1 on white)', () => {
+describe('navigation menu', () => {
+  it('marks the open panel aria-current="page" and keeps labels at 4.5:1 (stone-800 on white)', () => {
     expect(shell).toContain("aria-current={isActive ? 'page' : undefined}")
-    expect(shell).toContain("isActive ? 'text-[#4a5d23]' : 'text-stone-600'")
+    expect(shell).toContain("isActive ? 'bg-lime-100 font-semibold text-[#3d4d1c]' : 'text-stone-800 hover:bg-stone-100'")
     expect(shell).not.toContain("'text-stone-400'")
   })
 })

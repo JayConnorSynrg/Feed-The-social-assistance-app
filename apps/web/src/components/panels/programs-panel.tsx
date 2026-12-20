@@ -35,6 +35,7 @@ import { useProgramBrowser, type Resource } from '@/hooks/use-program-browser'
 import { useResourceSearch, searchRowToResourceRow } from '@/hooks/use-resource-search'
 import { useSavedResources, type SavedResource } from '@/hooks/use-saved-resources'
 import { usePanelContext } from '@/components/layout/feed-shell'
+import type { DocumentsAccess } from '@/lib/panel-access'
 import { useAuth } from '@/hooks/use-auth'
 import { createClient } from '@/lib/supabase/client'
 import { CATEGORY_DISPLAY, hasApplicationForm, getFormTypesForCategory } from '@/lib/category-form-map'
@@ -222,11 +223,14 @@ interface ProgramTileProps {
   onSave: (resource: Resource) => void
   isSaved: boolean
   onStartApplication: (resource: Resource) => void
+  /** Documents & Forms access from the shell (lib/panel-access.ts): Start application leads there,
+   *  so it shows only when 'allowed'; 'pending' leaves the slot empty until it settles. */
+  documentsAccess: DocumentsAccess
   onShare: (resource: Resource) => void
   locale: Locale
 }
 
-function ProgramTile({ resource, isExpanded, onToggle, onSave, isSaved, onStartApplication, onShare, locale }: ProgramTileProps) {
+function ProgramTile({ resource, isExpanded, onToggle, onSave, isSaved, onStartApplication, documentsAccess, onShare, locale }: ProgramTileProps) {
   const m = (key: Parameters<typeof programsT>[1]) => programsT(locale, key)
   const detailsId = `program-details-${resource.id}`
   const locationParts = [resource.city, resource.state].filter(Boolean)
@@ -356,7 +360,7 @@ function ProgramTile({ resource, isExpanded, onToggle, onSave, isSaved, onStartA
                 {isSaved ? m('saved') : m('saveToPlan')}
               </button>
 
-              {hasForm ? (
+              {hasForm && documentsAccess === 'pending' ? null : hasForm && documentsAccess === 'allowed' ? (
                 <button
                   data-testid={`program-start-application-${resource.id}`}
                   onClick={(e) => {
@@ -581,7 +585,7 @@ type ProgramsTab = 'browse' | 'saved'
 export function ProgramsPanel() {
   const { programs, categories, isLoading, error, filters, setFilters } = useProgramBrowser()
   const { saveResource, isResourceSaved } = useSavedResources()
-  const { setActivePanel, setPanelParams } = usePanelContext()
+  const { setActivePanel, setPanelParams, documentsAccess } = usePanelContext()
   const locale = useProfileLocale()
   const m = (key: Parameters<typeof programsT>[1]) => programsT(locale, key)
   const stateOptions = useMemo(() => usStateOptions(locale), [locale])
@@ -714,6 +718,7 @@ export function ProgramsPanel() {
   }, [saveResource, isResourceSaved, locale])
 
   const handleStartApplication = useCallback((resource: Resource) => {
+    if (documentsAccess !== 'allowed') return
     const formTypes = getFormTypesForCategory(resource.category as string)
     const formType = formTypes[0] as string | undefined
     logger.info('programs.application.start', {
@@ -731,7 +736,7 @@ export function ProgramsPanel() {
       },
     }))
     setActivePanel('forms')
-  }, [setActivePanel, setPanelParams])
+  }, [documentsAccess, setActivePanel, setPanelParams])
 
   const handleShare = useCallback((resource: Resource) => {
     setSharingResource(resource)
@@ -958,6 +963,7 @@ export function ProgramsPanel() {
                     onSave={handleSave}
                     isSaved={isResourceSaved(resource.id)}
                     onStartApplication={handleStartApplication}
+                    documentsAccess={documentsAccess}
                     onShare={handleShare}
                     locale={locale}
                   />
@@ -991,6 +997,7 @@ export function ProgramsPanel() {
                             onSave={handleSave}
                             isSaved={isResourceSaved(resource.id)}
                             onStartApplication={handleStartApplication}
+                            documentsAccess={documentsAccess}
                             onShare={handleShare}
                             locale={locale}
                           />

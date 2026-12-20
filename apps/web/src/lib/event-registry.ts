@@ -357,6 +357,9 @@ export const EVENT_REGISTRY: Readonly<Record<string, readonly string[]>> = {
   'my_badges_fetch_failed': [],
   'nav.alias.resolve': ['panel', 'subtab'],
   'nav.deeplink.resolve': ['kind', 'outcome', 'panel'],
+  // App shell (feed-shell.tsx): width_bucket is a coarse screen-width class (xs/sm/md/lg).
+  'nav.drawer.open': ['width_bucket'],
+  'nav.panel.switch': ['panel', 'source', 'width_bucket'],
   'nav.subtab.switch': ['panel', 'subtab'],
   'notif.pref.changed': ['application_updates', 'community_posts', 'resource_alerts'],
   'notif.pref.read_failed': [],
