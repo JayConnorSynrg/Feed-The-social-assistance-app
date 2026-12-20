@@ -85,8 +85,8 @@ async function loginAndOpenConversation(page: Page, email: string) {
 
   await page.locator('[data-testid="sidebar-feed"]').waitFor({ state: 'visible', timeout: 20_000 })
   await page.locator('[data-testid="sidebar-feed"]').click()
-  await page.locator('#feed-tab-messages').click()
-  const panel = page.locator('[role="tabpanel"]#feed-panel-messages')
+  await page.locator('[data-control="b-side-section-messages"]').click()
+  const panel = page.locator('#feed-panel-messages')
   await expect(panel).toBeVisible({ timeout: 15_000 })
 
   // Open the single seeded conversation card.

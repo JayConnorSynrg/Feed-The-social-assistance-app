@@ -191,8 +191,8 @@ async function loginAndGoToMessages(
   await page.locator('[data-testid="sidebar-feed"]').click()
 
   // Switch to Messages subtab
-  await page.locator('#feed-tab-messages').click()
-  const panel = page.locator('[role="tabpanel"]#feed-panel-messages')
+  await page.locator('[data-control="b-side-section-messages"]').click()
+  const panel = page.locator('#feed-panel-messages')
   await expect(panel).toBeVisible({ timeout: 15_000 })
 
   // Wait for at least one conversation card button to appear (data loaded), or the empty state.
@@ -226,7 +226,7 @@ async function selectCompletedConversation(panel: import('@playwright/test').Loc
 
 test('(a) volunteer sees End & review button for active conversation', async ({ page }) => {
   await loginAndGoToMessages(page, VOLUNTEER_EMAIL, USER_PASSWORD)
-  const panel = page.locator('[role="tabpanel"]#feed-panel-messages')
+  const panel = page.locator('#feed-panel-messages')
 
   // Wait for both conversation cards (active + completed), then click the first (active)
   const cards = panel.locator('button', { hasText: /ConvRev/i })
@@ -246,7 +246,7 @@ test('(a) volunteer sees End & review button for active conversation', async ({ 
 
 test('(b-volunteer) volunteer sees review prompt for completed conversation', async ({ page }) => {
   await loginAndGoToMessages(page, VOLUNTEER_EMAIL, USER_PASSWORD)
-  const panel = page.locator('[role="tabpanel"]#feed-panel-messages')
+  const panel = page.locator('#feed-panel-messages')
   await selectCompletedConversation(panel)
 
   // Review prompt should appear
@@ -258,7 +258,7 @@ test('(b-volunteer) volunteer sees review prompt for completed conversation', as
 
 test('(b-requester) requester sees review prompt for completed conversation', async ({ page }) => {
   await loginAndGoToMessages(page, REQUESTER_EMAIL, USER_PASSWORD)
-  const panel = page.locator('[role="tabpanel"]#feed-panel-messages')
+  const panel = page.locator('#feed-panel-messages')
   await selectCompletedConversation(panel)
 
   const reviewPrompt = page.locator('[data-testid="review-prompt-card"]')
@@ -273,7 +273,7 @@ test('(b-requester) requester sees review prompt for completed conversation', as
 
 test('(c-volunteer) volunteer submits 4-stalk rating → submitted card shows stalks, requester harmony updates', async ({ page }) => {
   await loginAndGoToMessages(page, VOLUNTEER_EMAIL, USER_PASSWORD)
-  const panel = page.locator('[role="tabpanel"]#feed-panel-messages')
+  const panel = page.locator('#feed-panel-messages')
   await selectCompletedConversation(panel)
 
   // Open review modal
@@ -317,7 +317,7 @@ test('(c-volunteer) volunteer submits 4-stalk rating → submitted card shows st
 
 test('(c-requester) requester submits 5-stalk rating → submitted card shows stalks, volunteer harmony updates', async ({ page }) => {
   await loginAndGoToMessages(page, REQUESTER_EMAIL, USER_PASSWORD)
-  const panel = page.locator('[role="tabpanel"]#feed-panel-messages')
+  const panel = page.locator('#feed-panel-messages')
   await selectCompletedConversation(panel)
 
   // Open review modal

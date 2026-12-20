@@ -177,20 +177,20 @@ test('A: Documents tablist — distinct aria-label + valid tab↔panel associati
 // Test B: Community&Messages → Petitions subtab — 3-level disclosure depth
 // ---------------------------------------------------------------------------
 
-test('B: Feed tablist + inner Petitions tablist — distinct aria-labels + valid ARIA associations', async ({ page }) => {
+test('B: side-menu sections + inner Petitions tablist — distinct aria-labels + valid ARIA associations', async ({ page }) => {
   await loginAndGoToRoot(page)
 
   // Navigate to Community&Messages → Petitions subtab
   await page.locator('[data-testid="sidebar-feed"]').click()
-  await page.locator('#feed-tab-petitions').click()
+  await page.locator('[data-control="b-side-section-petitions"]').click()
   await page.locator('#feed-panel-petitions').waitFor({ state: 'visible', timeout: 15_000 })
 
-  // ── Outer feed tablist ─────────────────────────────────────────────────────
-  const feedTablist = page.locator('[role="tablist"]').filter({ has: page.locator('#feed-tab-petitions') })
-  const feedLabel = await feedTablist.getAttribute('aria-label')
-  expect(feedLabel, 'feed tablist must have a non-empty aria-label').toBeTruthy()
-
-  await assertTablistAriaAssociations(page, '[role="tablist"]:has(#feed-tab-petitions)')
+  // ── Outer level: the sections live in the side menu (feed variant C) as a named group, and the
+  // section is a region named after it.
+  const feedLabel = await page.locator('nav [role="group"]:has([data-control="b-side-section-petitions"])').getAttribute('aria-label')
+  expect(feedLabel, 'sections group must have a non-empty aria-label').toBeTruthy()
+  await expect(page.locator('[data-control="b-side-section-petitions"]')).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('#feed-panel-petitions')).toHaveAttribute('role', 'region')
 
   // ── Inner Petitions tablist (All / Signed) ─────────────────────────────────
   // PetitionsPanel renders its own tablist inside #feed-panel-petitions

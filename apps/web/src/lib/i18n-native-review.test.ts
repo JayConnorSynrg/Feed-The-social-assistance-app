@@ -54,7 +54,6 @@ const moduleFile = (path: string) => `lib/${path.replace('./', '')}`
  */
 const OLDER: Record<string, { marker: boolean }> = {
   'lib/i18n.ts': { marker: true },
-  'lib/i18n-feed-chrome.ts': { marker: true },
   'lib/i18n-feed-card.ts': { marker: true },
   'lib/i18n-feed-composer.ts': { marker: true },
   'lib/i18n-feed-comments.ts': { marker: true },

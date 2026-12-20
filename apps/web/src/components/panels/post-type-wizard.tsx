@@ -10,24 +10,17 @@
 // limits. A member event carries its venue time zone (default: the device's zone). Petition drafts
 // are not posts: they keep their own petitions draft path.
 
-import React, { useState, useReducer, useCallback, useMemo, useRef } from 'react'
+import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { usePostImagePicker, PostImagePickerField } from '@/components/feed/post-image-picker'
 import { QUERY_TIMEOUT_MS } from '@/lib/vault'
-import { logger } from '@/lib/logger'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogClose,
-} from '@/components/ui/dialog'
+import { logger, logEvent } from '@/lib/logger'
+import { widthBucket } from '@/lib/panel-access'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import {
-  ArrowLeft,
   X,
   Megaphone,
   HandHelping,
@@ -39,7 +32,6 @@ import {
   ScrollText,
 } from 'lucide-react'
 import type { Locale } from '@/lib/i18n'
-import { dir } from '@/lib/i18n'
 import { browserTimeZone } from '@/lib/event-time'
 import { createPost, type PostType } from '@/lib/post-rpc'
 import { petitionBodyHash } from '@/lib/petition-hash'
@@ -53,9 +45,7 @@ import { EMPTY_DRAFT, createFields, validateDraft, type DraftErrors, type PostDr
 // Public interface
 // ---------------------------------------------------------------------------
 
-export interface PostTypeWizardProps {
-  open: boolean
-  onClose: () => void
+export interface InlineComposerProps {
   /** A post was created: the feed shows it right away (the realtime insert is deduped by id). */
   onCreated: (postId: string) => void
   resourceOptions: Array<{ id: string; name: string }>
@@ -63,34 +53,7 @@ export interface PostTypeWizardProps {
   locale: Locale
 }
 
-// ---------------------------------------------------------------------------
-// State machine
-// ---------------------------------------------------------------------------
-
 type PostTypeKey = 'general' | 'seeker_request' | 'source_offer' | 'resource' | 'poll' | 'event' | 'safety' | 'petition'
-type WizardStep = 'type-selection' | 'compose'
-
-interface WizardState {
-  step: WizardStep
-  selectedType: PostTypeKey | null
-}
-
-type WizardAction = { type: 'SELECT_TYPE'; payload: PostTypeKey } | { type: 'BACK' } | { type: 'RESET' }
-
-const initialState: WizardState = { step: 'type-selection', selectedType: null }
-
-function wizardReducer(state: WizardState, action: WizardAction): WizardState {
-  switch (action.type) {
-    case 'SELECT_TYPE':
-      return { step: 'compose', selectedType: action.payload }
-    case 'BACK':
-      return { ...state, step: 'type-selection' }
-    case 'RESET':
-      return initialState
-    default:
-      return state
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Type cards
@@ -99,20 +62,19 @@ function wizardReducer(state: WizardState, action: WizardAction): WizardState {
 interface TypeCard {
   key: PostTypeKey
   label: keyof ComposerMessages
-  description: keyof ComposerMessages
   icon: React.ComponentType<{ className?: string }>
   variant?: 'amber'
 }
 
 const TYPE_CARDS: TypeCard[] = [
-  { key: 'general', label: 'typeGeneral', description: 'typeGeneralDesc', icon: Megaphone },
-  { key: 'seeker_request', label: 'typeRequest', description: 'typeRequestDesc', icon: HandHelping },
-  { key: 'source_offer', label: 'typeOffer', description: 'typeOfferDesc', icon: Gift },
-  { key: 'resource', label: 'typeResource', description: 'typeResourceDesc', icon: BookMarked },
-  { key: 'poll', label: 'typePoll', description: 'typePollDesc', icon: BarChart3 },
-  { key: 'event', label: 'typeEvent', description: 'typeEventDesc', icon: CalendarDays },
-  { key: 'safety', label: 'typeSafety', description: 'typeSafetyDesc', icon: ShieldAlert, variant: 'amber' },
-  { key: 'petition', label: 'typePetition', description: 'typePetitionDesc', icon: ScrollText },
+  { key: 'general', label: 'typeGeneral', icon: Megaphone },
+  { key: 'seeker_request', label: 'typeRequest', icon: HandHelping },
+  { key: 'source_offer', label: 'typeOffer', icon: Gift },
+  { key: 'resource', label: 'typeResource', icon: BookMarked },
+  { key: 'poll', label: 'typePoll', icon: BarChart3 },
+  { key: 'event', label: 'typeEvent', icon: CalendarDays },
+  { key: 'safety', label: 'typeSafety', icon: ShieldAlert, variant: 'amber' },
+  { key: 'petition', label: 'typePetition', icon: ScrollText },
 ]
 
 const TYPE_TITLE: Record<PostTypeKey, keyof ComposerMessages> = Object.fromEntries(TYPE_CARDS.map((c) => [c.key, c.label])) as Record<
@@ -155,7 +117,7 @@ export function StructuredForm({
 }: {
   kind: Exclude<PostTypeKey, 'safety' | 'petition'>
   locale: Locale
-  resourceOptions: PostTypeWizardProps['resourceOptions']
+  resourceOptions: InlineComposerProps['resourceOptions']
   onCreated: (postId: string) => void
   onDone: () => void
 }) {
@@ -378,101 +340,132 @@ function PetitionDraftForm({ locale, onDone }: { locale: Locale; onDone: () => v
 }
 
 // ---------------------------------------------------------------------------
-// Main component
+// Inline composer (approved mobile variant C): type chips under the quick-update field; a chip
+// expands that type's form in place, scrolled into view. × or Escape collapses it and returns focus
+// to the chip. Safety hands off to the map's pin flow. One component for every width: the chip row
+// scrolls sideways inside itself, never the page.
 // ---------------------------------------------------------------------------
 
-export function PostTypeWizard({ open, onClose, onCreated, resourceOptions, onSafetyAlertClick, locale }: PostTypeWizardProps) {
-  const [state, dispatch] = useReducer(wizardReducer, initialState)
+export function InlineComposer({ onCreated, resourceOptions, onSafetyAlertClick, locale }: InlineComposerProps) {
+  const [selected, setSelected] = useState<Exclude<PostTypeKey, 'safety'> | null>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const chipRefs = useRef(new Map<PostTypeKey, HTMLButtonElement>())
 
-  const close = useCallback(() => {
-    dispatch({ type: 'RESET' })
-    onClose()
-  }, [onClose])
+  // Expanded: bring the form into view and focus its first field.
+  useEffect(() => {
+    const panel = panelRef.current
+    if (!selected || !panel) return
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    panel.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' })
+    panel.querySelector<HTMLElement>('form input, form textarea, form select')?.focus({ preventScroll: true })
+  }, [selected])
 
-  const handleCardClick = useCallback(
-    (card: TypeCard) => {
-      if (card.key === 'safety') {
-        close()
-        onSafetyAlertClick()
-        return
+  // A phone keyboard shrinks the visual viewport without resizing the layout (iOS): keep the field
+  // being typed in, and the submit button when both fit, above the keyboard.
+  useEffect(() => {
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null
+    if (!selected || !vv) return
+    const keepInView = () => {
+      const panel = panelRef.current
+      const active = document.activeElement
+      if (!panel || !(active instanceof HTMLElement) || !panel.contains(active)) return
+      active.scrollIntoView({ block: 'nearest' })
+      const submit = panel.querySelector<HTMLElement>('button[type="submit"]')
+      if (submit && submit.getBoundingClientRect().bottom - active.getBoundingClientRect().top < vv.height) {
+        submit.scrollIntoView({ block: 'nearest' })
       }
-      dispatch({ type: 'SELECT_TYPE', payload: card.key })
-    },
-    [close, onSafetyAlertClick],
-  )
+    }
+    vv.addEventListener('resize', keepInView)
+    return () => vv.removeEventListener('resize', keepInView)
+  }, [selected])
 
-  const handleOpenChange = useCallback(
-    (o: boolean) => {
-      if (!o) close()
-    },
-    [close],
-  )
+  const collapse = () => {
+    const chip = selected ? chipRefs.current.get(selected) : null
+    setSelected(null)
+    chip?.focus()
+  }
+
+  const choose = (key: PostTypeKey) => {
+    logEvent('feed.composer.open', { post_type: key, width_bucket: widthBucket(window.innerWidth) })
+    if (key === 'safety') {
+      setSelected(null)
+      onSafetyAlertClick()
+      return
+    }
+    setSelected((cur) => (cur === key ? null : key))
+  }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        hideDefaultClose
-        disableOutsideClose
-        lang={locale}
-        dir={dir(locale)}
-        className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-2xl h-[92vh] rounded-t-2xl rounded-b-none flex flex-col p-0 gap-0 sm:bottom-auto sm:top-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:h-auto sm:max-h-[88vh] overflow-hidden"
-      >
-        <DialogHeader className="flex-row items-center gap-3 space-y-0 border-b border-stone-100 p-5">
-          {state.step === 'compose' && (
+    <div className="flex min-w-0 flex-col gap-3">
+      <div role="group" aria-label={composerT(locale, 'wizardTitle')} className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        {TYPE_CARDS.filter((c) => c.key !== 'general').map((card) => {
+          const Icon = card.icon
+          const isAmber = card.variant === 'amber'
+          const on = selected === card.key
+          return (
+            <button
+              key={card.key}
+              ref={(el) => {
+                if (el) chipRefs.current.set(card.key, el)
+                else chipRefs.current.delete(card.key)
+              }}
+              type="button"
+              data-control="type-chip"
+              data-testid={card.key === 'safety' ? 'composer-safety-alert-btn' : `wizard-type-${card.key}`}
+              aria-expanded={card.key === 'safety' ? undefined : on}
+              aria-controls={card.key === 'safety' || !on ? undefined : 'inline-composer-form'}
+              onClick={() => choose(card.key)}
+              className={`inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 text-sm font-medium transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#4a5d23] ${
+                on
+                  ? 'border-[#4a5d23] bg-[#4a5d23] text-white'
+                  : isAmber
+                    ? 'border-amber-300 bg-amber-50 text-amber-900 hover:border-amber-500'
+                    : 'border-stone-300 bg-white text-stone-800 hover:border-[#4a5d23]'
+              }`}
+            >
+              <Icon className={`h-4 w-4 shrink-0 ${on ? 'text-white' : isAmber ? 'text-amber-700' : 'text-[#4a5d23]'}`} aria-hidden="true" />
+              {composerT(locale, card.label)}
+            </button>
+          )
+        })}
+      </div>
+
+      {selected && (
+        <div
+          ref={panelRef}
+          id="inline-composer-form"
+          role="region"
+          aria-labelledby="inline-composer-title"
+          data-testid="inline-composer"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.stopPropagation()
+              collapse()
+            }
+          }}
+          className="scroll-mt-2 scroll-mb-4 rounded-xl border border-stone-200 bg-white p-4"
+        >
+          <div className="mb-3 flex items-center gap-2">
+            <h3 id="inline-composer-title" className="min-w-0 flex-1 text-base font-semibold text-stone-900">
+              {composerT(locale, TYPE_TITLE[selected])}
+            </h3>
             <button
               type="button"
-              onClick={() => dispatch({ type: 'BACK' })}
-              className="rounded-lg p-1 transition-colors hover:bg-stone-100"
-              aria-label={composerT(locale, 'backToTypes')}
+              data-control="composer-collapse"
+              onClick={collapse}
+              aria-label={composerT(locale, 'close')}
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-stone-600 transition-colors hover:bg-stone-100"
             >
-              <ArrowLeft className="h-5 w-5 text-stone-700 rtl:rotate-180" aria-hidden="true" />
+              <X className="h-5 w-5" aria-hidden="true" />
             </button>
+          </div>
+          {selected === 'petition' ? (
+            <PetitionDraftForm locale={locale} onDone={collapse} />
+          ) : (
+            <StructuredForm key={selected} kind={selected} locale={locale} resourceOptions={resourceOptions} onCreated={onCreated} onDone={collapse} />
           )}
-          <DialogTitle className="flex-1 text-base font-semibold text-stone-900">
-            {state.step === 'type-selection' || !state.selectedType ? composerT(locale, 'wizardTitle') : composerT(locale, TYPE_TITLE[state.selectedType])}
-          </DialogTitle>
-          <DialogClose className="rounded-lg p-1 text-stone-600 transition-colors hover:bg-stone-100" aria-label={composerT(locale, 'close')}>
-            <X className="h-4 w-4" aria-hidden="true" />
-          </DialogClose>
-        </DialogHeader>
-
-        <div className="flex-1 overflow-y-auto p-6">
-          {state.step === 'type-selection' ? (
-            <div className="grid grid-cols-2 gap-4">
-              {TYPE_CARDS.map((card) => {
-                const Icon = card.icon
-                const isAmber = card.variant === 'amber'
-                return (
-                  <button
-                    key={card.key}
-                    type="button"
-                    data-testid={`wizard-type-${card.key}`}
-                    onClick={() => handleCardClick(card)}
-                    className={`rounded-xl border border-stone-200 bg-white p-5 text-start transition-colors focus:outline-hidden focus:ring-2 focus:ring-[#4a5d23] ${
-                      isAmber ? 'hover:border-amber-500 hover:bg-stone-50' : 'hover:border-[#4a5d23] hover:bg-stone-50'
-                    }`}
-                  >
-                    <Icon className={`mb-3 h-7 w-7 ${isAmber ? 'text-amber-700' : 'text-[#4a5d23]'}`} />
-                    <div className="text-sm font-semibold text-stone-900">{composerT(locale, card.label)}</div>
-                    <div className="mt-1 text-xs leading-relaxed text-stone-600">{composerT(locale, card.description)}</div>
-                  </button>
-                )
-              })}
-            </div>
-          ) : state.selectedType === 'petition' ? (
-            <PetitionDraftForm locale={locale} onDone={close} />
-          ) : state.selectedType && state.selectedType !== 'safety' ? (
-            <StructuredForm
-              key={state.selectedType}
-              kind={state.selectedType}
-              locale={locale}
-              resourceOptions={resourceOptions}
-              onCreated={onCreated}
-              onDone={close}
-            />
-          ) : null}
         </div>
-      </DialogContent>
-    </Dialog>
+      )}
+    </div>
   )
 }

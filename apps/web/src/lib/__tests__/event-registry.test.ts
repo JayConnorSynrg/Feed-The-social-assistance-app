@@ -143,4 +143,11 @@ describe('app shell navigation telemetry labels', () => {
     expect(EVENT_REGISTRY['nav.drawer.open']).toEqual(['width_bucket'])
     expect(EVENT_REGISTRY['nav.panel.switch']).toEqual(['panel', 'source', 'width_bucket'])
   })
+
+  // Feed variant C: one row per composer type chip and per section opened from the drawer / side
+  // menu. Closed labels only: the chip's type, the section, the surface and a coarse width class.
+  it('feed.composer.open and feed.section.open register exactly their labels', () => {
+    expect(EVENT_REGISTRY['feed.composer.open']).toEqual(['post_type', 'width_bucket'])
+    expect(EVENT_REGISTRY['feed.section.open']).toEqual(['section', 'source'])
+  })
 })

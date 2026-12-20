@@ -16,7 +16,7 @@
  *
  * Auth pattern: go directly to /login, fill credentials, waitForURL('/').
  * Sidebar buttons emit data-testid="sidebar-{panel}" (no aria-label).
- * Petitions nav: click [data-testid="sidebar-feed"] then #feed-tab-petitions, wait for #feed-panel-petitions
+ * Petitions nav: click [data-testid="sidebar-feed"] then the side-menu Petitions section, wait for #feed-panel-petitions
  * Chat sidebar button: data-testid="sidebar-chat"
  *
  * Run:
@@ -124,7 +124,7 @@ test('petitions panel navigates from sidebar', async ({ page }) => {
 
   // Navigate to petitions: Community&Messages sidebar → Petitions subtab
   await page.locator('[data-testid="sidebar-feed"]').click()
-  await page.locator('#feed-tab-petitions').click()
+  await page.locator('[data-control="b-side-section-petitions"]').click()
   await page.locator('#feed-panel-petitions').waitFor({ state: 'visible', timeout: 10_000 })
 
   // Panel should show header
@@ -136,7 +136,7 @@ test('petitions panel shows sign button and signed-as microcopy', async ({ page 
 
   // Navigate to petitions: Community&Messages sidebar → Petitions subtab
   await page.locator('[data-testid="sidebar-feed"]').click()
-  await page.locator('#feed-tab-petitions').click()
+  await page.locator('[data-control="b-side-section-petitions"]').click()
   await page.locator('#feed-panel-petitions').waitFor({ state: 'visible', timeout: 10_000 })
 
   // Sign button visible
@@ -166,7 +166,7 @@ test('sign action calls /api/petitions/sign and marks petition signed', async ({
 
   // Navigate to petitions: Community&Messages sidebar → Petitions subtab
   await page.locator('[data-testid="sidebar-feed"]').click()
-  await page.locator('#feed-tab-petitions').click()
+  await page.locator('[data-control="b-side-section-petitions"]').click()
   await page.locator('#feed-panel-petitions').waitFor({ state: 'visible', timeout: 10_000 })
 
   const signBtn = page.locator('button:has-text("Add your verified signature of support")').first()
@@ -195,7 +195,7 @@ test('get_petition_signature_count displayed on petition card', async ({ page })
 
   // Navigate to petitions: Community&Messages sidebar → Petitions subtab
   await page.locator('[data-testid="sidebar-feed"]').click()
-  await page.locator('#feed-tab-petitions').click()
+  await page.locator('[data-control="b-side-section-petitions"]').click()
   await page.locator('#feed-panel-petitions').waitFor({ state: 'visible', timeout: 10_000 })
 
   // Wait for panel to load

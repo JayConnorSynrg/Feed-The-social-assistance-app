@@ -3366,6 +3366,135 @@ step in that test, and the test fails until the list below is regenerated.
 | `loadFailed` | hmn | Failed to load businesses | Thauj tsis tau cov lag luam | 2026-10-11 | machine-drafted, needs native review |
 | `uploadFailed` | hmn | Upload failed. Please try again. | Xa daim duab tsis tau. Thov sim dua. | 2026-10-11 | machine-drafted, needs native review |
 
+### `lib/i18n-feed-chrome.ts`
+
+| Key | Locale | English | Text | Added | Status |
+|---|---|---|---|---|---|
+| `feedTitle` | ht | Community Feed | Piblikasyon kominote a | 2026-11-15 | machine-drafted, needs native review |
+| `orderingAria` | ht | Feed ordering | Lòd piblikasyon yo | 2026-11-15 | machine-drafted, needs native review |
+| `rankRanked` | ht | Ranked | Pi enpòtan | 2026-11-15 | machine-drafted, needs native review |
+| `rankRecent` | ht | Recent | Pi resan | 2026-11-15 | machine-drafted, needs native review |
+| `filtersAria` | ht | Filter posts | Filtre piblikasyon yo | 2026-11-15 | machine-drafted, needs native review |
+| `filterAll` | ht | All | Tout | 2026-11-15 | machine-drafted, needs native review |
+| `filterFollowing` | ht | Following | Moun m swiv | 2026-11-15 | machine-drafted, needs native review |
+| `filterMine` | ht | My Posts | Piblikasyon m yo | 2026-11-15 | machine-drafted, needs native review |
+| `filterAnnouncements` | ht | Announcements | Anons | 2026-11-15 | machine-drafted, needs native review |
+| `sectionsAria` | ht | Community sections | Seksyon kominote a | 2026-11-15 | machine-drafted, needs native review |
+| `tabFeed` | ht | Feed | Piblikasyon | 2026-11-15 | machine-drafted, needs native review |
+| `tabEvents` | ht | Events | Evènman | 2026-11-15 | machine-drafted, needs native review |
+| `tabBusinesses` | ht | Businesses | Biznis | 2026-11-15 | machine-drafted, needs native review |
+| `tabOrganizations` | ht | Organizations | Òganizasyon | 2026-11-15 | machine-drafted, needs native review |
+| `tabPetitions` | ht | Petitions | Petisyon | 2026-11-15 | machine-drafted, needs native review |
+| `tabMessages` | ht | Messages | Mesaj | 2026-11-15 | machine-drafted, needs native review |
+| `guestPrompt` | ht | Create a free account to post and interact with the community | Kreye yon kont gratis pou w ka pibliye epi patisipe nan kominote a | 2026-11-15 | machine-drafted, needs native review |
+| `createAccount` | ht | Create free account | Kreye yon kont gratis | 2026-11-15 | machine-drafted, needs native review |
+| `loadTimeout` | ht | Feed timed out — please check your connection and retry. | Piblikasyon yo pran twòp tan pou chaje. Tcheke koneksyon w epi eseye ankò. | 2026-11-15 | machine-drafted, needs native review |
+| `loadFailed` | ht | Couldn't load the feed right now — please retry. | Nou pa t kapab chaje piblikasyon yo kounye a. Eseye ankò. | 2026-11-15 | machine-drafted, needs native review |
+| `retry` | ht | Retry | Eseye ankò | 2026-11-15 | machine-drafted, needs native review |
+| `loadingPosts` | ht | Loading posts… | N ap chaje piblikasyon yo… | 2026-11-15 | machine-drafted, needs native review |
+| `emptyTitle` | ht | No posts to show. | Pa gen piblikasyon pou montre. | 2026-11-15 | machine-drafted, needs native review |
+| `emptyBody` | ht | Be the first to share something! | Se ou ki ka premye pataje yon bagay! | 2026-11-15 | machine-drafted, needs native review |
+| `loadingMore` | ht | Loading… | N ap chaje… | 2026-11-15 | machine-drafted, needs native review |
+| `loadMore` | ht | Load more posts | Chaje plis piblikasyon | 2026-11-15 | machine-drafted, needs native review |
+| `groupAsking` | ht | Neighbors asking | Vwazen k ap mande | 2026-11-15 | machine-drafted, needs native review |
+| `groupOffers` | ht | Offers | Òf | 2026-11-15 | machine-drafted, needs native review |
+| `groupComingUp` | ht | Coming up | K ap vini | 2026-11-15 | machine-drafted, needs native review |
+| `groupHaveYourSay` | ht | Have your say | Bay opinyon ou | 2026-11-15 | machine-drafted, needs native review |
+| `groupUpdates` | ht | Updates | Nouvèl | 2026-11-15 | machine-drafted, needs native review |
+| `feedTitle` | so | Community Feed | Qoraallada bulshada | 2026-11-15 | machine-drafted, needs native review |
+| `orderingAria` | so | Feed ordering | Habka loo kala horreysiiyo qoraallada | 2026-11-15 | machine-drafted, needs native review |
+| `rankRanked` | so | Ranked | Kuwa ugu muhiimsan | 2026-11-15 | machine-drafted, needs native review |
+| `rankRecent` | so | Recent | Kuwa ugu dambeeyay | 2026-11-15 | machine-drafted, needs native review |
+| `filtersAria` | so | Filter posts | Kala sooc qoraallada | 2026-11-15 | machine-drafted, needs native review |
+| `filterAll` | so | All | Dhammaan | 2026-11-15 | machine-drafted, needs native review |
+| `filterFollowing` | so | Following | Kuwa aan raaco | 2026-11-15 | machine-drafted, needs native review |
+| `filterMine` | so | My Posts | Qoraalladayda | 2026-11-15 | machine-drafted, needs native review |
+| `filterAnnouncements` | so | Announcements | Ogeysiisyo | 2026-11-15 | machine-drafted, needs native review |
+| `sectionsAria` | so | Community sections | Qaybaha bulshada | 2026-11-15 | machine-drafted, needs native review |
+| `tabFeed` | so | Feed | Qoraallo | 2026-11-15 | machine-drafted, needs native review |
+| `tabEvents` | so | Events | Dhacdooyin | 2026-11-15 | machine-drafted, needs native review |
+| `tabBusinesses` | so | Businesses | Ganacsiyo | 2026-11-15 | machine-drafted, needs native review |
+| `tabOrganizations` | so | Organizations | Ururro | 2026-11-15 | machine-drafted, needs native review |
+| `tabPetitions` | so | Petitions | Codsiyo | 2026-11-15 | machine-drafted, needs native review |
+| `tabMessages` | so | Messages | Fariimo | 2026-11-15 | machine-drafted, needs native review |
+| `guestPrompt` | so | Create a free account to post and interact with the community | Samee akoon bilaash ah si aad wax u qorto oo ula falgasho bulshada | 2026-11-15 | machine-drafted, needs native review |
+| `createAccount` | so | Create free account | Samee akoon bilaash ah | 2026-11-15 | machine-drafted, needs native review |
+| `loadTimeout` | so | Feed timed out — please check your connection and retry. | Qoraalladu waqti badan ayay qaateen. Hubi xiriirkaaga oo isku day mar kale. | 2026-11-15 | machine-drafted, needs native review |
+| `loadFailed` | so | Couldn't load the feed right now — please retry. | Hadda lama soo shubi karo qoraallada. Isku day mar kale. | 2026-11-15 | machine-drafted, needs native review |
+| `retry` | so | Retry | Isku day mar kale | 2026-11-15 | machine-drafted, needs native review |
+| `loadingPosts` | so | Loading posts… | Qoraallada ayaa la soo shubayaa… | 2026-11-15 | machine-drafted, needs native review |
+| `emptyTitle` | so | No posts to show. | Ma jiraan qoraallo la muujiyo. | 2026-11-15 | machine-drafted, needs native review |
+| `emptyBody` | so | Be the first to share something! | Noqo qofka ugu horreeya ee wax la wadaaga! | 2026-11-15 | machine-drafted, needs native review |
+| `loadingMore` | so | Loading… | Waa la soo shubayaa… | 2026-11-15 | machine-drafted, needs native review |
+| `loadMore` | so | Load more posts | Soo shub qoraallo kale | 2026-11-15 | machine-drafted, needs native review |
+| `groupAsking` | so | Neighbors asking | Deris codsanaya | 2026-11-15 | machine-drafted, needs native review |
+| `groupOffers` | so | Offers | Dalabyo | 2026-11-15 | machine-drafted, needs native review |
+| `groupComingUp` | so | Coming up | Soo socda | 2026-11-15 | machine-drafted, needs native review |
+| `groupHaveYourSay` | so | Have your say | Ra'yigaaga dhiib | 2026-11-15 | machine-drafted, needs native review |
+| `groupUpdates` | so | Updates | Warar cusub | 2026-11-15 | machine-drafted, needs native review |
+| `feedTitle` | am | Community Feed | የማህበረሰብ ልጥፎች | 2026-11-15 | machine-drafted, needs native review |
+| `orderingAria` | am | Feed ordering | የልጥፎች ቅደም ተከተል | 2026-11-15 | machine-drafted, needs native review |
+| `rankRanked` | am | Ranked | ተዛማጅ | 2026-11-15 | machine-drafted, needs native review |
+| `rankRecent` | am | Recent | የቅርብ ጊዜ | 2026-11-15 | machine-drafted, needs native review |
+| `filtersAria` | am | Filter posts | ልጥፎችን አጣራ | 2026-11-15 | machine-drafted, needs native review |
+| `filterAll` | am | All | ሁሉም | 2026-11-15 | machine-drafted, needs native review |
+| `filterFollowing` | am | Following | የምከተላቸው | 2026-11-15 | machine-drafted, needs native review |
+| `filterMine` | am | My Posts | የእኔ ልጥፎች | 2026-11-15 | machine-drafted, needs native review |
+| `filterAnnouncements` | am | Announcements | ማስታወቂያዎች | 2026-11-15 | machine-drafted, needs native review |
+| `sectionsAria` | am | Community sections | የማህበረሰብ ክፍሎች | 2026-11-15 | machine-drafted, needs native review |
+| `tabFeed` | am | Feed | ልጥፎች | 2026-11-15 | machine-drafted, needs native review |
+| `tabEvents` | am | Events | ዝግጅቶች | 2026-11-15 | machine-drafted, needs native review |
+| `tabBusinesses` | am | Businesses | ንግዶች | 2026-11-15 | machine-drafted, needs native review |
+| `tabOrganizations` | am | Organizations | ድርጅቶች | 2026-11-15 | machine-drafted, needs native review |
+| `tabPetitions` | am | Petitions | አቤቱታዎች | 2026-11-15 | machine-drafted, needs native review |
+| `tabMessages` | am | Messages | መልዕክቶች | 2026-11-15 | machine-drafted, needs native review |
+| `guestPrompt` | am | Create a free account to post and interact with the community | ለመለጠፍ እና ከማህበረሰቡ ጋር ለመገናኘት ነፃ መለያ ይፍጠሩ | 2026-11-15 | machine-drafted, needs native review |
+| `createAccount` | am | Create free account | ነፃ መለያ ይፍጠሩ | 2026-11-15 | machine-drafted, needs native review |
+| `loadTimeout` | am | Feed timed out — please check your connection and retry. | ልጥፎቹን መጫን በጣም ረጅም ጊዜ ወስዷል። ግንኙነትዎን ያረጋግጡ እና እንደገና ይሞክሩ። | 2026-11-15 | machine-drafted, needs native review |
+| `loadFailed` | am | Couldn't load the feed right now — please retry. | ልጥፎቹን አሁን መጫን አልተቻለም። እንደገና ይሞክሩ። | 2026-11-15 | machine-drafted, needs native review |
+| `retry` | am | Retry | እንደገና ይሞክሩ | 2026-11-15 | machine-drafted, needs native review |
+| `loadingPosts` | am | Loading posts… | ልጥፎች በመጫን ላይ… | 2026-11-15 | machine-drafted, needs native review |
+| `emptyTitle` | am | No posts to show. | የሚታዩ ልጥፎች የሉም። | 2026-11-15 | machine-drafted, needs native review |
+| `emptyBody` | am | Be the first to share something! | የመጀመሪያው አጋሪ ይሁኑ! | 2026-11-15 | machine-drafted, needs native review |
+| `loadingMore` | am | Loading… | በመጫን ላይ… | 2026-11-15 | machine-drafted, needs native review |
+| `loadMore` | am | Load more posts | ተጨማሪ ልጥፎችን ጫን | 2026-11-15 | machine-drafted, needs native review |
+| `groupAsking` | am | Neighbors asking | ጎረቤቶች የሚጠይቁት | 2026-11-15 | machine-drafted, needs native review |
+| `groupOffers` | am | Offers | ቅናሾች | 2026-11-15 | machine-drafted, needs native review |
+| `groupComingUp` | am | Coming up | በቅርቡ | 2026-11-15 | machine-drafted, needs native review |
+| `groupHaveYourSay` | am | Have your say | አስተያየትዎን ይስጡ | 2026-11-15 | machine-drafted, needs native review |
+| `groupUpdates` | am | Updates | ዜናዎች | 2026-11-15 | machine-drafted, needs native review |
+| `feedTitle` | hmn | Community Feed | Cov ntawv tshaj tawm hauv zej zog | 2026-11-15 | machine-drafted, needs native review |
+| `orderingAria` | hmn | Feed ordering | Kev txheeb cov ntawv tshaj tawm | 2026-11-15 | machine-drafted, needs native review |
+| `rankRanked` | hmn | Ranked | Tseem ceeb tshaj | 2026-11-15 | machine-drafted, needs native review |
+| `rankRecent` | hmn | Recent | Tshiab tshaj | 2026-11-15 | machine-drafted, needs native review |
+| `filtersAria` | hmn | Filter posts | Lim cov ntawv tshaj tawm | 2026-11-15 | machine-drafted, needs native review |
+| `filterAll` | hmn | All | Tag nrho | 2026-11-15 | machine-drafted, needs native review |
+| `filterFollowing` | hmn | Following | Cov kuv taug qab | 2026-11-15 | machine-drafted, needs native review |
+| `filterMine` | hmn | My Posts | Kuv cov ntawv | 2026-11-15 | machine-drafted, needs native review |
+| `filterAnnouncements` | hmn | Announcements | Cov lus tshaj tawm | 2026-11-15 | machine-drafted, needs native review |
+| `sectionsAria` | hmn | Community sections | Cov ntu hauv zej zog | 2026-11-15 | machine-drafted, needs native review |
+| `tabFeed` | hmn | Feed | Ntawv tshaj tawm | 2026-11-15 | machine-drafted, needs native review |
+| `tabEvents` | hmn | Events | Xwm txheej | 2026-11-15 | machine-drafted, needs native review |
+| `tabBusinesses` | hmn | Businesses | Cov lag luam | 2026-11-15 | machine-drafted, needs native review |
+| `tabOrganizations` | hmn | Organizations | Cov koom haum | 2026-11-15 | machine-drafted, needs native review |
+| `tabPetitions` | hmn | Petitions | Cov ntawv thov | 2026-11-15 | machine-drafted, needs native review |
+| `tabMessages` | hmn | Messages | Cov lus | 2026-11-15 | machine-drafted, needs native review |
+| `guestPrompt` | hmn | Create a free account to post and interact with the community | Tsim ib tus account dawb los tshaj tawm thiab koom tes nrog zej zog | 2026-11-15 | machine-drafted, needs native review |
+| `createAccount` | hmn | Create free account | Tsim ib tus account dawb | 2026-11-15 | machine-drafted, needs native review |
+| `loadTimeout` | hmn | Feed timed out — please check your connection and retry. | Cov ntawv tshaj tawm siv sij hawm ntev dhau los thauj. Kuaj koj qhov kev sib txuas thiab sim dua. | 2026-11-15 | machine-drafted, needs native review |
+| `loadFailed` | hmn | Couldn't load the feed right now — please retry. | Tam sim no thauj tsis tau cov ntawv tshaj tawm. Sim dua. | 2026-11-15 | machine-drafted, needs native review |
+| `retry` | hmn | Retry | Sim dua | 2026-11-15 | machine-drafted, needs native review |
+| `loadingPosts` | hmn | Loading posts… | Tab tom thauj cov ntawv tshaj tawm… | 2026-11-15 | machine-drafted, needs native review |
+| `emptyTitle` | hmn | No posts to show. | Tsis muaj ntawv tshaj tawm los qhia. | 2026-11-15 | machine-drafted, needs native review |
+| `emptyBody` | hmn | Be the first to share something! | Ua thawj tus qhia ib yam dab tsi! | 2026-11-15 | machine-drafted, needs native review |
+| `loadingMore` | hmn | Loading… | Tab tom thauj… | 2026-11-15 | machine-drafted, needs native review |
+| `loadMore` | hmn | Load more posts | Thauj ntxiv cov ntawv tshaj tawm | 2026-11-15 | machine-drafted, needs native review |
+| `groupAsking` | hmn | Neighbors asking | Cov neeg zej zog thov kev pab | 2026-11-15 | machine-drafted, needs native review |
+| `groupOffers` | hmn | Offers | Kev muab pab | 2026-11-15 | machine-drafted, needs native review |
+| `groupComingUp` | hmn | Coming up | Yuav los txog | 2026-11-15 | machine-drafted, needs native review |
+| `groupHaveYourSay` | hmn | Have your say | Qhia koj lub tswv yim | 2026-11-15 | machine-drafted, needs native review |
+| `groupUpdates` | hmn | Updates | Cov xov tshiab | 2026-11-15 | machine-drafted, needs native review |
+
 ### `lib/i18n-feed-follows.ts`
 
 | Key | Locale | English | Text | Added | Status |
@@ -6564,9 +6693,8 @@ and hmn need native-speaker review", or `// TODO: native-speaker review` beside 
 | Dictionary | Keys | Inline note |
 |---|---|---|
 | `lib/i18n.ts` | 19 | yes |
-| `lib/i18n-feed-chrome.ts` | 26 | yes |
 | `lib/i18n-feed-card.ts` | 88 | yes |
-| `lib/i18n-feed-composer.ts` | 98 | yes |
+| `lib/i18n-feed-composer.ts` | 87 | yes |
 | `lib/i18n-feed-comments.ts` | 40 | yes |
 | `lib/i18n-feed-edit.ts` | 124 | yes |
 | `lib/i18n-resource-categories.ts` | 25 | yes |
