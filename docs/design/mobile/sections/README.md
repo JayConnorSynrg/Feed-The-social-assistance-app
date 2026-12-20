@@ -11,7 +11,7 @@ Fixed inputs these variants fit: shell B (top bar + ☰ drawer, 256px side nav f
 | round | date | commit | variants | owner choice |
 |---|---|---|---|---|
 | 1 | 2026-12-19 | 098ee21 | A one list template + section switcher · B section-specific cards + filter sheet · C agenda-first events + expanding directory | **A + C combined, plus B's tiles** (2026-12-20). Verbatim: "I want Variant A and C combined the search from A and the calender nav must be two different tabs. the search should expand to show the selectors like panntry, meal, clinic. and the expand in place C as well." Addition: "also use the tiles of b". Addition: "the B tiles also have the two buttons details and I'm here, the I'm here should be "check in"" |
-| 2 | 2026-12-20 | (set below) | D: Search tab with expanding category chips + Calendar tab (Events) + B tiles that expand in place; a, b, c kept for comparison | pending |
+| 2 | 2026-12-20 | 89007f6 | D: Search tab with expanding category chips + Calendar tab (Events) + B tiles that expand in place; a, b, c kept for comparison | pending |
 
 ## Round 2 — Variant D (owner's combination)
 
