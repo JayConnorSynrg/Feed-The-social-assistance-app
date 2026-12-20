@@ -224,4 +224,62 @@ describe('in-panel admin views (Events section)', () => {
     expect(q('[data-testid="event-admin-view"]')).toBeNull()
     expect(h.adds).toEqual([])
   })
+
+  const escape = (init: KeyboardEventInit = {}) =>
+    act(() => {
+      q('[data-testid="event-admin-view"] h3')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, ...init }))
+    })
+
+  it.each([
+    ['dates', 'pick-dates', 'button[type="submit"]', { ok: false, code: 'P0001', errorKey: 'errGeneric', field: null, localTime: null }],
+    ['cancel', 'pick-cancel', 'button:last-child', { ok: false, errorKey: 'errGeneric' }],
+  ])('%s: while the call runs, Back and Escape wait (Back aria-disabled, focus kept); a refusal then shows in the still-open view', async (_k, pick, submitSel, refusal) => {
+    act(() => q(`[data-testid="${pick}"]`)!.click())
+    await flush()
+    act(() => q<HTMLButtonElement>(`[data-testid="event-form-footer"] ${submitSel}`)!.click())
+    expect(h.adds.length + h.cancels.length).toBe(1)
+    const back = q<HTMLButtonElement>('[data-control="view-back"]')!
+    expect(back.getAttribute('aria-disabled')).toBe('true')
+    expect(back.disabled).toBe(false)
+    back.focus()
+    act(() => back.click())
+    escape()
+    await flush()
+    expect(q('[data-testid="event-admin-view"]')).not.toBeNull()
+    expect(document.activeElement).toBe(back)
+    await act(async () => h.resolve!(refusal))
+    await flush()
+    expect(q('[data-testid="event-admin-view"]')).not.toBeNull()
+    expect(q('[data-testid="event-admin-view"] [role="alert"]')).not.toBeNull()
+    expect(back.hasAttribute('aria-disabled')).toBe(false)
+    expect(h.changed).toEqual([])
+    act(() => back.click())
+    await flush()
+    expect(q('[data-testid="event-admin-view"]')).toBeNull()
+  })
+
+  it('a save that lands after a deep link closed the view is reported exactly once', async () => {
+    act(() => q('[data-testid="pick-dates"]')!.click())
+    await flush()
+    act(() => q<HTMLButtonElement>('[data-testid="event-form-footer"] button[type="submit"]')!.click())
+    h.params = { focus: { kind: 'event', id: E1 } }
+    act(() => root.render(el(EventsPanel)))
+    await flush()
+    expect(q('[data-testid="event-admin-view"]')).toBeNull()
+    await act(async () => h.resolve!({ ok: true, changed: 2 }))
+    await flush()
+    expect(h.changed).toEqual([{ kind: 'dates_added', changed: 2 }])
+    expect(h.adds).toHaveLength(1)
+  })
+
+  it('Escape during an IME composition keeps the view; a plain Escape then closes it', async () => {
+    act(() => q('[data-testid="pick-dates"]')!.click())
+    await flush()
+    escape({ isComposing: true })
+    await flush()
+    expect(q('[data-testid="event-admin-view"]')).not.toBeNull()
+    escape()
+    await flush()
+    expect(q('[data-testid="event-admin-view"]')).toBeNull()
+  })
 })

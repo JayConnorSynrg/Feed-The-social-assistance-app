@@ -10,7 +10,7 @@
 // a save went through (the section then returns focus to the tile's ⋯ and re-reads the card once).
 // Loaded on first use (events-panel.tsx), so members never download it.
 
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { format } from 'date-fns'
 import type { Locale } from '@/lib/i18n'
 import { eventFormT } from '@/lib/i18n-event-forms'
@@ -32,12 +32,14 @@ export function EventAdminPanelView({
   const { event, view } = request
   // What the save did (set by onSaved / onAdded just before the form's onClose).
   const saved = useRef<EventCardChange | null>(null)
+  // A save / cancel in flight: Back and Escape wait, so its outcome (close or error) is always seen.
+  const [busy, setBusy] = useState(false)
   const back = () => onDone(null)
   const closeForm = () => onDone(saved.current)
 
   if (view.kind === 'edit') {
     return (
-      <EventAdminView view="edit" title={eventFormT(locale, 'editTitle')} locale={locale} onBack={back}>
+      <EventAdminView view="edit" title={eventFormT(locale, 'editTitle')} locale={locale} onBack={back} busy={busy}>
         <EventEditForm
           locale={locale}
           event={view.target}
@@ -47,6 +49,7 @@ export function EventAdminPanelView({
             saved.current = { kind: action === 'retire' ? 'retired' : 'updated' }
           }}
           onClose={closeForm}
+          onBusyChange={setBusy}
         />
       </EventAdminView>
     )
@@ -54,7 +57,7 @@ export function EventAdminPanelView({
   if (view.kind === 'dates') {
     const target = { id: event.eventId, title: event.title, org_id: event.orgId, time_zone: event.timeZone }
     return (
-      <EventAdminView view="dates" title={datesTitle(locale, target)} locale={locale} onBack={back}>
+      <EventAdminView view="dates" title={datesTitle(locale, target)} locale={locale} onBack={back} busy={busy}>
         <EventDatesForm
           locale={locale}
           event={target}
@@ -65,12 +68,13 @@ export function EventAdminPanelView({
             saved.current = { kind: 'dates_added', changed }
           }}
           onClose={closeForm}
+          onBusyChange={setBusy}
         />
       </EventAdminView>
     )
   }
   return (
-    <EventAdminView view="cancel" title={eventFormT(locale, 'cancelConfirmTitle')} locale={locale} onBack={back}>
+    <EventAdminView view="cancel" title={eventFormT(locale, 'cancelConfirmTitle')} locale={locale} onBack={back} busy={busy}>
       <CancelDateView
         target={{
           occurrenceId: event.occurrenceId,
@@ -85,6 +89,7 @@ export function EventAdminPanelView({
         surface="feed_card"
         onClose={back}
         onCancelled={() => onDone({ kind: 'date_cancelled' })}
+        onBusyChange={setBusy}
       />
     </EventAdminView>
   )

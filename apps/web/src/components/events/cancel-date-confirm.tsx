@@ -10,7 +10,7 @@
 // flight is refused before any request, and the dialog cannot be dismissed mid-call. A refusal
 // stays in the dialog as a translated message (never database text).
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { dir, type Locale } from '@/lib/i18n'
@@ -157,15 +157,21 @@ export function CancelDateView({
   locale,
   onClose,
   onCancelled,
+  onBusyChange,
   surface = 'admin',
 }: {
   target: CancelDateTarget
   locale: Locale
   onClose: () => void
   onCancelled: (target: CancelDateTarget) => void
+  /** Called with true while the save runs and false once it settles (the in-panel view's Back waits). */
+  onBusyChange?: (busy: boolean) => void
   surface?: EventWriteSurface
 }) {
   const { cancelling, error, close, confirm } = useCancelDate({ target, onClose, onCancelled, surface })
+  useEffect(() => {
+    onBusyChange?.(cancelling)
+  }, [onBusyChange, cancelling])
   const fc = footerClasses('view')
   return (
     <div className="flex flex-col gap-3">

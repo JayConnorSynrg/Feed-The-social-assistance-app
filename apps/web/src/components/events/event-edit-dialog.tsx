@@ -139,6 +139,7 @@ export function EventEditForm({
   event,
   onSaved,
   onClose,
+  onBusyChange,
   surface = 'admin',
   layout,
 }: {
@@ -146,6 +147,8 @@ export function EventEditForm({
   event: EditTarget
   onSaved: (action: 'update' | 'retire') => void
   onClose: () => void
+  /** Called with true while the save runs and false once it settles (the in-panel view's Back waits). */
+  onBusyChange?: (busy: boolean) => void
   surface?: EventWriteSurface
   layout: FormLayout
 }) {
@@ -157,6 +160,9 @@ export function EventEditForm({
   const [errors, setErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState<FieldError | null>(null)
   const [saving, setSaving] = useState<'update' | 'retire' | null>(null)
+  useEffect(() => {
+    onBusyChange?.(saving !== null)
+  }, [onBusyChange, saving])
   const [confirmRetire, setConfirmRetire] = useState(false)
   const [confirmStop, setConfirmStop] = useState(false)
   const orgHasPin = useOrgHasPin(event.org_id)
@@ -272,7 +278,14 @@ export function EventEditForm({
 
   const footer = (
     <div className={fc.bar} data-testid="event-form-footer">
-      <button type="button" className={fc.secondary} onClick={onClose}>
+      <button
+        type="button"
+        className={fc.secondary}
+        aria-disabled={saving !== null || undefined}
+        onClick={() => {
+          if (saving === null) onClose()
+        }}
+      >
         {orgFormT(locale, 'panelCancel')}
       </button>
       <button ref={submitRef} type="submit" className={fc.primary} aria-disabled={saving !== null || undefined}>

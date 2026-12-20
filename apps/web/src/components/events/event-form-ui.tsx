@@ -154,6 +154,7 @@ export function EventAdminView({
   locale,
   onBack,
   view,
+  busy = false,
   children,
 }: {
   title: string
@@ -161,6 +162,8 @@ export function EventAdminView({
   onBack: () => void
   /** data-view label (edit / dates / cancel). */
   view: string
+  /** A save / cancel is in flight: Back and Escape wait for its outcome (Back stays focusable). */
+  busy?: boolean
   children: ReactNode
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null)
@@ -191,13 +194,16 @@ export function EventAdminView({
       onKeyDown={(e) => {
         if (e.key !== 'Escape' || e.defaultPrevented || e.nativeEvent.isComposing) return
         e.preventDefault()
-        onBack()
+        if (!busy) onBack()
       }}
     >
       <button
         type="button"
         data-control="view-back"
-        onClick={onBack}
+        aria-disabled={busy || undefined}
+        onClick={() => {
+          if (!busy) onBack()
+        }}
         className={`-ms-2 inline-flex min-h-11 items-center gap-1 self-start rounded-lg px-2 text-sm font-semibold text-stone-900 hover:bg-stone-100 ${VIEW_RING}`}
       >
         <ChevronLeft className="h-4 w-4 shrink-0 rtl:-scale-x-100" aria-hidden="true" />

@@ -9,7 +9,7 @@
 // dates were added or restored (0 = nothing changed, still a success). A second click while the
 // save is in flight is refused before any request.
 
-import { useId, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Loader2, Plus, Trash2 } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import type { Locale } from '@/lib/i18n'
@@ -89,6 +89,7 @@ export function EventDatesForm({
   initialDate,
   onAdded,
   onClose,
+  onBusyChange,
   surface = 'admin',
   layout,
 }: {
@@ -97,6 +98,8 @@ export function EventDatesForm({
   initialDate: string
   onAdded: (changed: number) => void
   onClose: () => void
+  /** Called with true while the save runs and false once it settles (the in-panel view's Back waits). */
+  onBusyChange?: (busy: boolean) => void
   surface?: EventWriteSurface
   layout: FormLayout
 }) {
@@ -110,6 +113,9 @@ export function EventDatesForm({
   const [rowErrors, setRowErrors] = useState<Record<number, FieldErrors>>({})
   const [formError, setFormError] = useState<FieldError | null>(null)
   const [saving, setSaving] = useState(false)
+  useEffect(() => {
+    onBusyChange?.(saving)
+  }, [onBusyChange, saving])
   const formRef = useRef<HTMLFormElement>(null)
   const zoneNoteId = `${uid}-zone`
 
@@ -188,7 +194,7 @@ export function EventDatesForm({
                 <button
                   type="button"
                   onClick={() => removeRow(i)}
-                  className={`absolute end-2 top-1 inline-flex h-10 w-10 items-center justify-center rounded-lg text-stone-700 hover:bg-stone-100 ${FOCUS_RING}`}
+                  className={`absolute end-2 top-1 inline-flex size-11 items-center justify-center rounded-lg text-stone-700 hover:bg-stone-100 ${FOCUS_RING}`}
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                   <span className="sr-only">{formatMessage(eventFormT(locale, 'removeDate'), { n })}</span>
@@ -217,7 +223,14 @@ export function EventDatesForm({
         )}
 
         <div className={fc.bar} data-testid="event-form-footer">
-          <button type="button" className={fc.secondary} onClick={onClose}>
+          <button
+            type="button"
+            className={fc.secondary}
+            aria-disabled={saving || undefined}
+            onClick={() => {
+              if (!saving) onClose()
+            }}
+          >
             {orgFormT(locale, 'panelCancel')}
           </button>
           <button type="submit" className={fc.primary} aria-disabled={saving || undefined}>

@@ -680,7 +680,7 @@ export function EventsPanel({ onEventChanged }: {
   }, [])
   const finishAdminView = useCallback((request: EventAdminViewRequest, change: EventCardChange | null) => {
     if (adminViewRef.current !== request) {
-      // The view had already been left (Back while its save ran): the save still counts, once.
+      // The view had already been left (a deep link, or the section left, while its save ran): the save still counts, once.
       if (change) request.onChanged(change)
       return
     }
