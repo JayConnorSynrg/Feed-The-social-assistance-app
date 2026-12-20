@@ -589,6 +589,22 @@ describe('reporting', () => {
   })
 })
 
+describe('every feed card gets the props it got on #262 (cf72a41)', () => {
+  it('same prop names; like / comment / share / opt-in / ⋯ menu (edit, delete) handlers are functions', async () => {
+    const c = await feed()
+    const card = cardsOf(c.tree())[0]
+    // The <FeedPostCard> prop list on cf72a41 (feed-panel.tsx), unchanged by the digest.
+    expect(Object.keys(card.props).filter((k) => k !== 'key').sort()).toEqual([
+      'authorDeclinedSeekerIds', 'authorOptIns', 'authorReviewedOptInIds', 'busyOptInIds', 'commentsOpen', 'currentUserId',
+      'currentUserIsGuest', 'currentUserOptInId', 'embedCopied', 'formatAge', 'isFollowingAuthor', 'locale', 'onAction',
+      'onAuthorReviewSeeker', 'onAuthorUnblockOptIn', 'onAuthorUpdateOptIn', 'onComment', 'onEmbed', 'onFollow', 'onLike',
+      'onOptIn', 'onReviewSourcer', 'onShare', 'onSignPetition', 'onUnfollow', 'onWithdraw', 'optInCount', 'optInError',
+      'optInStatus', 'petitionEmbed', 'post', 'seekerHasReviewed', 'shareCopied', 'viewer',
+    ])
+    for (const k of ['onLike', 'onComment', 'onShare', 'onOptIn', 'onWithdraw', 'onAction']) expect(typeof card.props[k]).toBe('function')
+  })
+})
+
 describe('the feed reads posts with one column list', () => {
   it('the ranked read and a re-read both select FEED_POST_SELECT', async () => {
     await feed()

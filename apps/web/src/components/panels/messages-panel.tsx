@@ -249,6 +249,7 @@ export function MessagesPanel() {
   if (isAnonymous) {
     return (
       <div lang={locale} dir={dir(locale)} className="h-full flex flex-col items-center justify-center p-6">
+        <h2 className="mb-4 text-lg font-semibold text-stone-800">{messagesT(locale, 'title')}</h2>
         <CreateAccountPrompt message={messagesT(locale, 'guestPrompt')} linkLabel={feedChromeT(locale, 'createAccount')} />
       </div>
     )
@@ -258,6 +259,7 @@ export function MessagesPanel() {
   if (!isLoading && conversations.length === 0) {
     return (
       <div lang={locale} dir={dir(locale)} className="h-full flex flex-col items-center justify-center text-center p-8">
+        <h2 className="mb-4 text-lg font-semibold text-stone-800">{messagesT(locale, 'title')}</h2>
         <div className="w-16 h-16 rounded-full bg-stone-100 flex items-center justify-center mb-4">
           <Inbox className="w-8 h-8 text-stone-400" />
         </div>

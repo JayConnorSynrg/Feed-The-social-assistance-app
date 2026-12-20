@@ -201,7 +201,6 @@ describe('feed-panel.tsx wiring', () => {
     expect(src.match(/\bfeedNotice\b/g)).toHaveLength(2)
     // The notice belongs to this sub-tab visit and this account (use-feed-event-cards.test.ts).
     expect(panel).toContain('noticeContext: `${activeSubtab}|${user?.id ?? \'\'}`,')
-    expect(panel).toContain('nextTabIndex(e.key, currentIdx, tabs.length, locale)')
     expect(panel).toContain('focusTitle={focusFeedTitle}')
     expect(panel).toContain('<EventsPanel onEventChanged={syncFeedEventCard} />')
     // The region speaks only once the viewer's language has settled (feed-chrome.test.ts).
@@ -223,11 +222,15 @@ describe('feed-panel.tsx wiring', () => {
     expect(panel).toContain('<div lang={locale} dir={dir(locale)} className="h-full flex flex-col">')
   })
 
-  it('tabs, their list name and the guest prompt come from the dictionary', () => {
+  it('section names, the digest headings and the guest prompt come from the dictionary', () => {
+    // Variant C: the sections are named regions here and drawer / side-menu entries in the shell.
+    const shell = readFileSync(fileURLToPath(new URL('../components/layout/feed-shell.tsx', import.meta.url)), 'utf8')
     for (const key of ['tabFeed', 'tabEvents', 'tabBusinesses', 'tabOrganizations', 'tabPetitions', 'tabMessages']) {
-      expect(panel).toContain(`{feedChromeT(locale, '${key}')}`)
+      expect(panel).toContain(`aria-label={feedChromeT(locale, '${key}')}`)
+      expect(shell).toContain(`'${key}']`)
     }
-    expect(panel).toContain("aria-label={feedChromeT(locale, 'sectionsAria')}")
+    expect(shell).toContain("aria-label={feedChromeT(locale, 'sectionsAria')}")
+    expect(src).toContain('{feedChromeT(locale, DIGEST_HEADING[section.group])}')
     expect(panel).toContain("<CreateAccountPrompt message={feedChromeT(locale, 'guestPrompt')} linkLabel={feedChromeT(locale, 'createAccount')} />")
   })
 
@@ -241,8 +244,8 @@ describe('feed-panel.tsx wiring', () => {
   })
 
   it('a translated sub-tab carries no English mark; one still in English is marked (so the root language never mislabels it)', () => {
-    /** The opening tag of a sub-tab's tabpanel wrapper. */
-    const wrapper = (id: string) => panel.match(new RegExp(`<div\\s+role="tabpanel"\\s+id="feed-panel-${id}"[^>]*>`))?.[0] ?? ''
+    /** The opening tag of a section's region wrapper (variant C: the sections are named regions). */
+    const wrapper = (id: string) => panel.match(new RegExp(`<div\\s+role="region"\\s+id="feed-panel-${id}"[^>]*>`))?.[0] ?? ''
     // Release 3.5: all six sub-tabs are translated. A sub-tab added in English goes in as 'english'.
     const SUBTABS: Record<string, 'translated' | 'english'> = {
       feed: 'translated',
@@ -253,12 +256,12 @@ describe('feed-panel.tsx wiring', () => {
       messages: 'translated',
     }
     for (const [id, state] of Object.entries(SUBTABS)) {
-      expect(wrapper(id), id).toContain(`aria-labelledby="feed-tab-${id}"`)
+      expect(wrapper(id), id).toMatch(/aria-label=\{feedChromeT\(locale, 'tab[A-Z][a-z]+'\)\}/)
       if (state === 'translated') expect(wrapper(id), id).not.toMatch(/\blang=|\bdir=/)
       else expect(wrapper(id), id).toMatch(/lang="en"\s+dir="ltr"/)
     }
-    // Every tabpanel wrapper in the file is in the table (a new sub-tab cannot go unlisted).
-    expect([...panel.matchAll(/role="tabpanel"\s+id="feed-panel-([a-z]+)"/g)].map((m) => m[1]).sort()).toEqual(Object.keys(SUBTABS).sort())
+    // Every section wrapper in the file is in the table (a new sub-tab cannot go unlisted).
+    expect([...panel.matchAll(/role="region"\s+id="feed-panel-([a-z]+)"/g)].map((m) => m[1]).sort()).toEqual(Object.keys(SUBTABS).sort())
     // What is still English inside a translated sub-tab keeps its own mark: the Feed tab's safety
     // strip (below) and text FEED did not write — server and data-layer failures, a stored value
     // with no label (the *.i18n.test.ts of each surface). "English marks across the member app"

@@ -1041,6 +1041,14 @@
       "base": "origin/develop 298412b",
       "migration": null,
       "note": "Approved shell variant B: top bar + modal \u2630 drawer (phones/tablets), side menu from lg; every allowed panel by full name in three groups. Documents & Forms gated to signed-in seeking/both members (lib/panel-access.ts), everyone else lands on Home. Metrics card + Impact overview box removed (owner ruling). Shell words in lib/i18n-shell.ts (14 locales). Events nav.drawer.open, nav.panel.switch. e2e/mobile-shell.spec.ts 13/13 chromium."
+    },
+    "feed-mobile-community": {
+      "status": "BUILT_PR_OPEN",
+      "branch": "feat/feed-mobile-community",
+      "pr": 263,
+      "base": "feat/feed-mobile-shell cf72a41 (PR #262)",
+      "migration": null,
+      "note": "Fix round 1 (2026-12-19): Coming up ends at the venue end instant for every viewer zone (memberEventWhen + checkLocalTime; no end = until start; one timer at the next boundary, use-digest-clock.ts); quick update asks for a photo description and sends image_alt; General chip branch removed; chips' create_post calls pinned (post-type-wizard.create.dom.test.ts); petition success takes focus; structured posts announce via onAnnounce; closing a chip logs nothing; in-app Reduce motion stops the smooth scroll; one aria-current in the menu; Messages h2 in guest/empty states; feed h2 precedes the composer in DOM. Approved feed variant C: today digest (Neighbors asking / Offers / Coming up / Have your say / Updates; components/feed/feed-digest.ts, one pure group per post_type with assertNever, ranked order kept per group); the six sections are drawer / side-menu entries under Community & Messages (sub-tab row removed; aliases, hashes and focus links unchanged); inline composer with type chips (post-type-wizard.tsx InlineComposer replaces the sheet). No impact header until PR #251's community_impact_summary exists. Events feed.composer.open, feed.section.open."
     }
   }
 }

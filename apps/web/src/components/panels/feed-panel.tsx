@@ -6,11 +6,12 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { LazyMotion, domAnimation, m, AnimatePresence, useReducedMotion } from 'motion/react'
-import { User, Link as LinkIcon, ChevronDown, MapPin, ShieldAlert, Plus } from 'lucide-react'
+import { Link as LinkIcon, ChevronDown, MapPin } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
+import { Label } from '@/components/ui/label'
 import { useRateLimitedAction } from '@/hooks/use-rate-limited-action'
 import { createClient } from '@/lib/supabase/client'
 import { useRealtimeFeed } from '@/hooks/use-realtime-feed'
@@ -29,7 +30,7 @@ import { BusinessesPanel } from './businesses-panel'
 import { OrganizationsPanel } from './organizations-panel'
 import { PetitionsPanel } from './petitions-panel'
 import { usePanelContext } from '@/components/layout/feed-shell'
-import { logEvent, logger, withMetric } from '@/lib/logger'
+import { logger, withMetric } from '@/lib/logger'
 import { newRequestId } from '@/lib/privileged-action'
 import { generateShareUrl } from '@/lib/utils/url'
 import { readShareLocationPref } from '@/lib/privacy-prefs'
@@ -41,8 +42,9 @@ import { formatMessage } from '@/lib/format-message'
 import { relativeAge } from '@/lib/relative-age'
 import { cardT, type ReportReason } from '@/lib/i18n-feed-card'
 import { composerT } from '@/lib/i18n-feed-composer'
-import { failureText } from '@/lib/i18n-feed-edit'
-import { createPost, deleteOwnPost } from '@/lib/post-rpc'
+import { editT, failureText } from '@/lib/i18n-feed-edit'
+import { LIMITS } from '@/components/feed/post-edit-model'
+import { createPost, deleteOwnPost, type CreatePostInput } from '@/lib/post-rpc'
 import { moderatePost, type PostModerationAction } from '@/app/(admin)/moderation/post-moderation-actions'
 import { CommentThread } from '@/components/feed/comment-thread'
 import { FeedPostCard, type EnrichedOptIn } from '@/components/feed/feed-post-card'
@@ -65,8 +67,10 @@ import { loadEventCards } from '@/lib/event-card-data'
 import { SafetyStrip } from '@/components/feed/safety-strip'
 import { useProfileLocale } from '@/hooks/use-profile-locale'
 import { feedChromeT } from '@/lib/i18n-feed-chrome'
-import { FeedHeader, FeedListStatus, FeedLoadMore, FeedStatusRegions, feedLocaleSettled, useFeedAnnounceReady, nextTabIndex, type FeedLoadError, type FeedRankMode, type FilterType } from '@/components/feed/feed-chrome'
-import { PostTypeWizard } from './post-type-wizard'
+import { FeedHeader, FeedListStatus, FeedLoadMore, FeedStatusRegions, feedLocaleSettled, useFeedAnnounceReady, type FeedLoadError, type FeedRankMode, type FilterType } from '@/components/feed/feed-chrome'
+import { InlineComposer } from './post-type-wizard'
+import { groupFeedItems, type DigestGroup } from '@/components/feed/feed-digest'
+import { useDigestClock } from '@/components/feed/use-digest-clock'
 import { ReviewModal } from '@/components/feed/review-modal'
 import { messagesT } from '@/lib/i18n-feed-messages'
 import { optInsT, SIGN_UP_CHANGED_MEANWHILE, SIGN_UP_NOT_DONE } from '@/lib/i18n-feed-optins'
@@ -140,7 +144,8 @@ interface CreatePostCardProps {
     content: string,
     resourceId: string | null,
     maxSeekers: number | null,
-    imageUrl?: string | null
+    imageUrl?: string | null,
+    imageAlt?: string | null
   ) => Promise<string | null>
   /** A post was created by the wizard: show it right away. */
   onCreated: (postId: string) => void
@@ -186,6 +191,29 @@ async function recordSignUpWrite(action: string, write: (requestId: string) => P
   )
 }
 
+/** The quick update's create_post input (a plain 'feed' post; the photo's description rides with
+ *  its photo). Exported for its payload test. */
+export function quickUpdateInput(
+  content: string,
+  resourceId: string | null,
+  maxSeekers: number | null,
+  imageUrl: string | null | undefined,
+  imageAlt: string | null | undefined,
+  locale: Locale,
+): CreatePostInput {
+  return {
+    postType: 'feed',
+    fields: {
+      content: content.trim(),
+      ...(maxSeekers != null ? { max_seekers: maxSeekers } : {}),
+      ...(imageUrl ? { image_url: imageUrl } : {}),
+      ...(imageUrl && imageAlt ? { image_alt: imageAlt } : {}),
+    },
+    resourceId,
+    lang: locale,
+  }
+}
+
 /** The feed composer card (exported for its behaviour tests). */
 export function CreatePostCard({ onPost, onCreated, resourceOptions, onSafetyAlertClick, locale, onAnnounce }: CreatePostCardProps) {
   const supabase = createClient()
@@ -200,10 +228,11 @@ export function CreatePostCard({ onPost, onCreated, resourceOptions, onSafetyAle
     clearImage,
     resetAfterPost,
   } = usePostImagePicker()
+  // The photo's description (alt text): asked for once a photo is attached, sent as image_alt.
+  const [imageAlt, setImageAlt] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [selectedResourceId, setSelectedResourceId] = useState<string>('')
   const [maxSeekersInput, setMaxSeekersInput] = useState<string>('')
-  const [wizardOpen, setWizardOpen] = useState(false)
   const [isPosting, setIsPosting] = useState(false)
   // Synchronous single-flight gate — guarantees a double-click fires onPost once
   // (a disabled/state flag alone races: both handlers run before the re-render).
@@ -267,6 +296,12 @@ export function CreatePostCard({ onPost, onCreated, resourceOptions, onSafetyAle
     }
   }, [geoNotify, selectedResourceId, geoRadius, supabase, locale])
 
+  // Removing the photo removes its description too.
+  const clearPhoto = () => {
+    clearImage()
+    setImageAlt('')
+  }
+
   const handleSubmit = async () => {
     if (!content.trim()) return
     if (imageUploading) return // wait for the in-flight photo upload to settle
@@ -291,7 +326,7 @@ export function CreatePostCard({ onPost, onCreated, resourceOptions, onSafetyAle
           const shouldNotify = geoNotify && !!resourceId
           const radiusSnapshot = geoRadius
 
-          const newPostId = await onPost(content, resourceId, maxSeekers, imageUrl)
+          const newPostId = await onPost(content, resourceId, maxSeekers, imageUrl, imageUrl ? imageAlt.trim() || null : null)
           const outcome = composerSubmitOutcome(newPostId)
           if (!outcome.reset) {
             // create_post failed (handleCreatePost returns null): keep the member's text and photo
@@ -305,6 +340,7 @@ export function CreatePostCard({ onPost, onCreated, resourceOptions, onSafetyAle
           setContent('')
           setSelectedResourceId('')
           setMaxSeekersInput('')
+          setImageAlt('')
           setGeoNotify(false)
           setSeekerCount(null)
           resetAfterPost()
@@ -350,12 +386,7 @@ export function CreatePostCard({ onPost, onCreated, resourceOptions, onSafetyAle
           {geoNotifyResult}
         </div>
       )}
-      <div className="flex gap-3">
-        {/* User Avatar */}
-        <div className="w-10 h-10 rounded-full bg-[#4a5d23] flex items-center justify-center flex-shrink-0" aria-hidden="true">
-          <User className="w-5 h-5 text-white" />
-        </div>
-
+      <div className="flex">
         {/* Input, Resource Selector, and Send */}
         <div className="flex-1 flex flex-col gap-2">
           {/* Inline quick-compose: a plain update with an optional photo, posted
@@ -378,10 +409,28 @@ export function CreatePostCard({ onPost, onCreated, resourceOptions, onSafetyAle
             imageError={imageError}
             fileInputRef={fileInputRef}
             onFileSelect={handleFileSelect}
-            onClear={clearImage}
+            onClear={clearPhoto}
             compact
             locale={locale}
           />
+          {previewUrl && (
+            <div>
+              <Label htmlFor="composer-image-alt" className="text-xs text-stone-700">{editT(locale, 'fieldImageAlt')}</Label>
+              <Textarea
+                id="composer-image-alt"
+                data-testid="composer-image-alt"
+                dir="auto"
+                rows={2}
+                value={imageAlt}
+                maxLength={LIMITS.imageAltMax}
+                onChange={(e) => setImageAlt(e.target.value)}
+                placeholder={editT(locale, 'placeholderImageAlt')}
+                aria-describedby="composer-image-alt-hint"
+                className="mt-1 min-h-0 bg-white text-sm text-stone-900 placeholder:text-stone-500"
+              />
+              <p id="composer-image-alt-hint" className="mt-1 text-xs text-stone-600">{editT(locale, 'hintImageAlt')}</p>
+            </div>
+          )}
           <div className="flex justify-end">
             <Button
               type="button"
@@ -393,19 +442,6 @@ export function CreatePostCard({ onPost, onCreated, resourceOptions, onSafetyAle
               {imageUploading ? composerT(locale, 'uploading') : isPosting ? composerT(locale, 'posting') : composerT(locale, 'post')}
             </Button>
           </div>
-
-          {/* Post creation trigger — structured post types */}
-          <button
-            type="button"
-            data-testid="post-wizard-trigger"
-            onClick={() => setWizardOpen(true)}
-            className="w-full flex items-center gap-3 px-4 py-3 rounded-xl border border-stone-200 bg-white text-stone-600 text-sm hover:border-[#4a5d23] hover:text-stone-800 transition-colors focus:outline-hidden focus:ring-2 focus:ring-[#4a5d23] focus:ring-offset-1"
-          >
-            <span className="flex-shrink-0 w-8 h-8 rounded-full bg-[#4a5d23] flex items-center justify-center" aria-hidden="true">
-              <Plus className="w-4 h-4 text-white" />
-            </span>
-            <span>{composerT(locale, 'moreTypes')}</span>
-          </button>
 
           {/* Optional resource link selector */}
           {resourceOptions.length > 0 && (
@@ -504,29 +540,28 @@ export function CreatePostCard({ onPost, onCreated, resourceOptions, onSafetyAle
             </div>
           )}
 
-          {/* Safety alert affordance — deep-links to map panel pin-placement flow */}
-          <button
-            type="button"
-            data-testid="composer-safety-alert-btn"
-            onClick={onSafetyAlertClick}
-            className="flex items-center gap-1.5 text-xs text-amber-800 hover:text-amber-950 transition-colors pt-1"
-          >
-            <ShieldAlert className="w-3.5 h-3.5 flex-shrink-0" aria-hidden="true" />
-            {composerT(locale, 'reportHazard')}
-          </button>
-
-          <PostTypeWizard
-            open={wizardOpen}
-            onClose={() => setWizardOpen(false)}
+          {/* Variant C — type chips under the field expand that type's form in place (Safety hands
+              off to the map's pin flow, as the "Report a hazard" link did). */}
+          <InlineComposer
             onCreated={onCreated}
             resourceOptions={resourceOptions}
             onSafetyAlertClick={onSafetyAlertClick}
             locale={locale}
+            onAnnounce={onAnnounce}
           />
         </div>
       </div>
     </div>
   )
+}
+
+/** The digest's group headings (variant C; feed-digest.ts decides each row's group). */
+const DIGEST_HEADING: Record<DigestGroup, 'groupAsking' | 'groupOffers' | 'groupComingUp' | 'groupHaveYourSay' | 'groupUpdates'> = {
+  asking: 'groupAsking',
+  offers: 'groupOffers',
+  coming_up: 'groupComingUp',
+  have_your_say: 'groupHaveYourSay',
+  updates: 'groupUpdates',
 }
 
 // ============================================
@@ -689,46 +724,8 @@ export function FeedPanel() {
   // Sync subtab when panelParams.subtab changes (e.g. back-button hash navigation)
   // No local state needed — activeSubtab is derived directly from panelParams.
 
-  // Tab switch handler: drives via setActivePanel alias path so hash + state
-  // stay in sync through one code path. replaceState — no back-button spam.
-  const handleSubtabSwitch = useCallback((tab: FeedSubtab) => {
-    logEvent('nav.subtab.switch', { panel: 'feed', subtab: tab })
-    if (tab === 'messages') {
-      setActivePanel('messages')
-    } else if (tab === 'events') {
-      // events resolves via PANEL_ALIAS to feed+subtab='events'
-      setActivePanel('events')
-    } else if (tab === 'businesses') {
-      // businesses resolves via PANEL_ALIAS to feed+subtab='businesses'
-      setActivePanel('businesses')
-    } else if (tab === 'organizations') {
-      // organizations resolves via PANEL_ALIAS to feed+subtab='organizations'
-      setActivePanel('organizations')
-    } else if (tab === 'petitions') {
-      // petitions resolves via PANEL_ALIAS to feed+subtab='petitions'
-      setActivePanel('petitions')
-    } else {
-      // setActivePanel('feed') is a base panel — the shell clears any stale
-      // subtab, so activeSubtab derives back to 'feed'.
-      setActivePanel('feed')
-    }
-  }, [setActivePanel])
-
-  // ARIA roving tabindex keyboard handler for the Feed tablist
-  const handleFeedTabKeyDown = useCallback((
-    e: React.KeyboardEvent<HTMLButtonElement>,
-    currentIdx: number
-  ) => {
-    const tabs: FeedSubtab[] = ['feed', 'events', 'businesses', 'organizations', 'petitions', 'messages']
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleSubtabSwitch(tabs[currentIdx]); return }
-    // Arrow keys follow the reading direction (right-to-left locales swap them).
-    const next = nextTabIndex(e.key, currentIdx, tabs.length, locale)
-    if (next === null) return
-    e.preventDefault()
-    const tabEls = (e.currentTarget.closest('[role="tablist"]') as HTMLElement | null)?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
-    tabEls?.[next]?.focus()
-    handleSubtabSwitch(tabs[next])
-  }, [handleSubtabSwitch, locale])
+  // The six sections are reached from the shell's ☰ drawer / side menu (variant C); the shell's
+  // PANEL_ALIASES set panelParams.subtab, from which activeSubtab is derived above.
 
   // ── Pagination constants ────────────────────────────────────────────────────
   // Keyset pagination uses (created_at, id) for a stable cursor. is_pinned desc
@@ -1510,19 +1507,11 @@ export function FeedPanel() {
     content: string,
     resourceId: string | null,
     maxSeekers: number | null,
-    imageUrl?: string | null
+    imageUrl?: string | null,
+    imageAlt?: string | null
   ): Promise<string | null> => {
     if (!user) return null
-    const res = await createPost(supabase, {
-      postType: 'feed',
-      fields: {
-        content: content.trim(),
-        ...(maxSeekers != null ? { max_seekers: maxSeekers } : {}),
-        ...(imageUrl ? { image_url: imageUrl } : {}),
-      },
-      resourceId,
-      lang: locale,
-    })
+    const res = await createPost(supabase, quickUpdateInput(content, resourceId, maxSeekers, imageUrl, imageAlt, locale))
     if (!res.ok) return null
     void hydrateAndInsertPost(res.value)
     return res.value
@@ -2104,6 +2093,15 @@ export function FeedPanel() {
     ? mergeRankedFeedItems(filteredPosts, eventItems)
     : filteredPosts.map((post) => ({ kind: 'post', post }))
 
+  // The digest's clock: an event is Coming up until it ends at the venue (feed-digest.ts); one timer
+  // at the next boundary moves an event that ends while the feed is open, without a remount.
+  const digestNow = useDigestClock(feedItems)
+
+  // The composer column holds the composer (members), the guest prompt, the follow error (follows
+  // need an account) and the safety strip; with none of them (a logged-out visitor and no alerts)
+  // the digest takes the full width.
+  const hasComposerColumn = isAuthenticated || safetyAlerts.length > 0
+
   return (
     <>
     {/* Review modal — rendered at panel root so it can overlay everything */}
@@ -2246,179 +2244,65 @@ export function FeedPanel() {
       </Dialog>
     )}
     <div lang={locale} dir={dir(locale)} className="h-full flex flex-col">
-      {/* Top-level tablist: Feed | Messages
-          Styled DISTINCT from FeedHeader's rounded-full filter pills:
-          py-2.5 font-semibold border-b — per NN/g 2-level tab differentiation */}
-      {/* shrink-0 is load-bearing: `overflow-x-auto` sets this flex item's
-          automatic minimum height to 0 (instead of min-content), which let the
-          sibling flex-1 tabpanel collapse the tablist to its 1px border. Its tab
-          buttons then overflowed under the feed header, which intercepted the
-          clicks (only #events/#petitions hashes reached the subtabs). Never
-          shrinking keeps the full tab-row height and its own hit area. */}
-      <div
-        role="tablist"
-        aria-label={feedChromeT(locale, 'sectionsAria')}
-        className="flex shrink-0 border-b border-stone-200 mb-0 overflow-x-auto"
-      >
-        <button
-          role="tab"
-          id="feed-tab-feed"
-          aria-selected={activeSubtab === 'feed'}
-          aria-controls="feed-panel-feed"
-          tabIndex={activeSubtab === 'feed' ? 0 : -1}
-          onClick={() => handleSubtabSwitch('feed')}
-          onKeyDown={(e) => handleFeedTabKeyDown(e, 0)}
-          className={`px-5 py-2.5 text-sm font-semibold transition-colors border-b-2 -mb-px whitespace-nowrap ${
-            activeSubtab === 'feed'
-              ? 'border-[#4a5d23] text-[#4a5d23]'
-              : 'border-transparent text-stone-500 hover:text-stone-800'
-          }`}
-        >
-          {feedChromeT(locale, 'tabFeed')}
-        </button>
-        <button
-          role="tab"
-          id="feed-tab-events"
-          aria-selected={activeSubtab === 'events'}
-          aria-controls="feed-panel-events"
-          tabIndex={activeSubtab === 'events' ? 0 : -1}
-          onClick={() => handleSubtabSwitch('events')}
-          onKeyDown={(e) => handleFeedTabKeyDown(e, 1)}
-          className={`px-5 py-2.5 text-sm font-semibold transition-colors border-b-2 -mb-px whitespace-nowrap ${
-            activeSubtab === 'events'
-              ? 'border-[#4a5d23] text-[#4a5d23]'
-              : 'border-transparent text-stone-500 hover:text-stone-800'
-          }`}
-        >
-          {feedChromeT(locale, 'tabEvents')}
-        </button>
-        <button
-          role="tab"
-          id="feed-tab-businesses"
-          aria-selected={activeSubtab === 'businesses'}
-          aria-controls="feed-panel-businesses"
-          tabIndex={activeSubtab === 'businesses' ? 0 : -1}
-          onClick={() => handleSubtabSwitch('businesses')}
-          onKeyDown={(e) => handleFeedTabKeyDown(e, 2)}
-          className={`px-5 py-2.5 text-sm font-semibold transition-colors border-b-2 -mb-px whitespace-nowrap ${
-            activeSubtab === 'businesses'
-              ? 'border-[#4a5d23] text-[#4a5d23]'
-              : 'border-transparent text-stone-500 hover:text-stone-800'
-          }`}
-        >
-          {feedChromeT(locale, 'tabBusinesses')}
-        </button>
-        <button
-          role="tab"
-          id="feed-tab-organizations"
-          aria-selected={activeSubtab === 'organizations'}
-          aria-controls="feed-panel-organizations"
-          tabIndex={activeSubtab === 'organizations' ? 0 : -1}
-          onClick={() => handleSubtabSwitch('organizations')}
-          onKeyDown={(e) => handleFeedTabKeyDown(e, 3)}
-          className={`px-5 py-2.5 text-sm font-semibold transition-colors border-b-2 -mb-px whitespace-nowrap ${
-            activeSubtab === 'organizations'
-              ? 'border-[#4a5d23] text-[#4a5d23]'
-              : 'border-transparent text-stone-500 hover:text-stone-800'
-          }`}
-        >
-          {feedChromeT(locale, 'tabOrganizations')}
-        </button>
-        <button
-          role="tab"
-          id="feed-tab-petitions"
-          aria-selected={activeSubtab === 'petitions'}
-          aria-controls="feed-panel-petitions"
-          tabIndex={activeSubtab === 'petitions' ? 0 : -1}
-          onClick={() => handleSubtabSwitch('petitions')}
-          onKeyDown={(e) => handleFeedTabKeyDown(e, 4)}
-          className={`px-5 py-2.5 text-sm font-semibold transition-colors border-b-2 -mb-px whitespace-nowrap ${
-            activeSubtab === 'petitions'
-              ? 'border-[#4a5d23] text-[#4a5d23]'
-              : 'border-transparent text-stone-500 hover:text-stone-800'
-          }`}
-        >
-          {feedChromeT(locale, 'tabPetitions')}
-        </button>
-        {/* Visual divider before Messages — separates community content from P2P */}
-        <span className="border-l border-stone-300 dark:border-stone-600 pl-1 ml-1 self-stretch my-1" aria-hidden="true" />
-        <button
-          role="tab"
-          id="feed-tab-messages"
-          aria-selected={activeSubtab === 'messages'}
-          aria-controls="feed-panel-messages"
-          tabIndex={activeSubtab === 'messages' ? 0 : -1}
-          onClick={() => handleSubtabSwitch('messages')}
-          onKeyDown={(e) => handleFeedTabKeyDown(e, 5)}
-          className={`px-5 py-2.5 text-sm font-semibold transition-colors border-b-2 -mb-px whitespace-nowrap ${
-            activeSubtab === 'messages'
-              ? 'border-[#4a5d23] text-[#4a5d23]'
-              : 'border-transparent text-stone-500 hover:text-stone-800'
-          }`}
-        >
-          {feedChromeT(locale, 'tabMessages')}
-        </button>
-      </div>
-
       {/* Conditional-mount: only active subtab mounts — leak-free, hooks clean up on unmount */}
       {activeSubtab === 'messages' ? (
         <div
-          role="tabpanel"
+          role="region"
           id="feed-panel-messages"
-          aria-labelledby="feed-tab-messages"
-          tabIndex={0}
+          aria-label={feedChromeT(locale, 'tabMessages')}
           className="flex-1 min-h-0"
         >
           <MessagesPanel />
         </div>
       ) : activeSubtab === 'events' ? (
         <div
-          role="tabpanel"
+          role="region"
           id="feed-panel-events"
-          aria-labelledby="feed-tab-events"
-          tabIndex={0}
+          aria-label={feedChromeT(locale, 'tabEvents')}
           className="flex-1 overflow-y-auto p-1"
         >
           <EventsPanel onEventChanged={syncFeedEventCard} />
         </div>
       ) : activeSubtab === 'businesses' ? (
         <div
-          role="tabpanel"
+          role="region"
           id="feed-panel-businesses"
-          aria-labelledby="feed-tab-businesses"
-          tabIndex={0}
+          aria-label={feedChromeT(locale, 'tabBusinesses')}
           className="flex-1 min-h-0"
         >
           <BusinessesPanel />
         </div>
       ) : activeSubtab === 'organizations' ? (
         <div
-          role="tabpanel"
+          role="region"
           id="feed-panel-organizations"
-          aria-labelledby="feed-tab-organizations"
-          tabIndex={0}
+          aria-label={feedChromeT(locale, 'tabOrganizations')}
           className="flex-1 min-h-0"
         >
           <OrganizationsPanel />
         </div>
       ) : activeSubtab === 'petitions' ? (
         <div
-          role="tabpanel"
+          role="region"
           id="feed-panel-petitions"
-          aria-labelledby="feed-tab-petitions"
-          tabIndex={0}
+          aria-label={feedChromeT(locale, 'tabPetitions')}
           className="flex-1 overflow-y-auto p-1"
         >
           <PetitionsPanel />
         </div>
       ) : (
         <div
-          role="tabpanel"
+          role="region"
           id="feed-panel-feed"
-          aria-labelledby="feed-tab-feed"
-          tabIndex={0}
-          className="flex-1 flex flex-col"
+          aria-label={feedChromeT(locale, 'tabFeed')}
+          className="flex-1 @container"
         >
+          {/* Variant C — today digest: the composer column, then the grouped list. From a 48rem-wide
+              slot (landscape phones up) the two sit side by side; narrower, they stack. The feed's h2
+              (in FeedHeader) comes first in reading order; from 48rem the grid places it at the top of
+              the digest column, beside the composer column, as before. */}
+          <div className={hasComposerColumn ? 'flex flex-col @3xl:grid @3xl:grid-cols-2 @3xl:grid-rows-[auto_1fr] @3xl:items-start @3xl:gap-x-6' : 'flex flex-col'}>
+          <div className="min-w-0 @3xl:col-start-2 @3xl:row-start-1">
           {/* Header with Filter Tabs */}
           <FeedHeader
             activeFilter={activeFilter}
@@ -2428,17 +2312,8 @@ export function FeedPanel() {
             locale={locale}
             titleRef={feedTitleRef}
           />
-          {/* The feed's two polite status regions (mounted before their first text): the list
-              (loading / empty) and, separately, what the last event-card change did. */}
-          <FeedStatusRegions
-            ready={announceReady}
-            loading={loading}
-            error={error !== null}
-            empty={feedItems.length === 0}
-            notice={feedNotice}
-            locale={locale}
-          />
-
+          </div>
+          <div className="min-w-0 @3xl:col-start-1 @3xl:row-start-1 @3xl:row-span-2">
           {/* Create Post Card — full users only; guests see account prompt */}
           {isAuthenticated && !isAnonymous && (
             <div data-testid="feed-composer-region">
@@ -2483,6 +2358,19 @@ export function FeedPanel() {
           {/* W1.5 — LazyMotion(strict) loads only the domAnimation feature bundle
               and FAILS the build if a full `motion.*` component is used, keeping
               the motion surface to the `m.*` primitives below. */}
+          </div>
+          <div className="min-w-0 @3xl:col-start-2 @3xl:row-start-2">
+          {/* The feed's two polite status regions (mounted before their first text): the list
+              (loading / empty) and, separately, what the last event-card change did. */}
+          <FeedStatusRegions
+            ready={announceReady}
+            loading={loading}
+            error={error !== null}
+            empty={feedItems.length === 0}
+            notice={feedNotice}
+            locale={locale}
+          />
+
           <LazyMotion features={domAnimation} strict>
           <div className="flex-1 space-y-3">
             {error || loading || feedItems.length === 0 ? (
@@ -2497,8 +2385,18 @@ export function FeedPanel() {
               // every post; only subsequent live inserts/removals animate. No
               // `layout` prop anywhere — positions are never animated (that would
               // reshuffle on W1.4 count patches). Enter/exit is opacity+transform only.
+              groupFeedItems(feedItems, digestNow).map((section) => (
+              <section
+                key={section.group}
+                aria-labelledby={`digest-${section.group}`}
+                data-digest-group={section.group}
+                className="space-y-3 pt-2"
+              >
+              <h3 id={`digest-${section.group}`} className="text-xs font-semibold uppercase tracking-wide text-stone-600">
+                {feedChromeT(locale, DIGEST_HEADING[section.group])}
+              </h3>
               <AnimatePresence initial={false}>
-              {feedItems.map((item) => {
+              {section.items.map((item) => {
                 // W1.6b: an event row renders the shared EventCard (same enter/exit
                 // motion, no `layout`); check-in reuses the W1.6a logic + sheet.
                 if (item.kind === 'event') {
@@ -2604,6 +2502,8 @@ export function FeedPanel() {
                 )
               })}
               </AnimatePresence>
+              </section>
+              ))
             )}
 
             {/* Load More — only shown when there are more pages and the feed has loaded */}
@@ -2612,6 +2512,8 @@ export function FeedPanel() {
             )}
           </div>
           </LazyMotion>
+          </div>
+          </div>
         </div>
       )}
     </div>

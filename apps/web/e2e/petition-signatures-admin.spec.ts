@@ -200,7 +200,7 @@ test.describe.configure({ mode: 'serial' })
 test('(e) FAQ block renders with the privacy + withdraw + verified-signature copy', async ({ page }) => {
   await loginAs(page, SIGNER_EMAIL, PASSWORD)
   await page.locator('[data-testid="sidebar-feed"]').click()
-  await page.locator('#feed-tab-petitions').click()
+  await page.locator('[data-control="b-side-section-petitions"]').click()
   await page.locator('#feed-panel-petitions').waitFor({ state: 'visible', timeout: 15_000 })
   await expect(page.locator('text=Community Petitions')).toBeVisible({ timeout: 15_000 })
 
@@ -215,7 +215,7 @@ test('(e) FAQ block renders with the privacy + withdraw + verified-signature cop
 test('(a) signer signs the test petition → count increments', async ({ page }) => {
   await loginAs(page, SIGNER_EMAIL, PASSWORD)
   await page.locator('[data-testid="sidebar-feed"]').click()
-  await page.locator('#feed-tab-petitions').click()
+  await page.locator('[data-control="b-side-section-petitions"]').click()
   await page.locator('#feed-panel-petitions').waitFor({ state: 'visible', timeout: 15_000 })
 
   // Scope to #petitions-panel-all to avoid strict-mode double-match with #petitions-panel-signed
@@ -250,7 +250,7 @@ test('(a) signer signs the test petition → count increments', async ({ page })
   // 2. Reload and re-navigate to verify the signed state survives a full page refresh
   await page.reload()
   await page.locator('[data-testid="sidebar-feed"]').click()
-  await page.locator('#feed-tab-petitions').click()
+  await page.locator('[data-control="b-side-section-petitions"]').click()
   await page.locator('#feed-panel-petitions').waitFor({ state: 'visible', timeout: 15_000 })
   const allPanelAfterReload = page.locator('#petitions-panel-all')
   const cardAfterReload = allPanelAfterReload.locator(`[data-testid="petition-card-${petitionId}"]`)
@@ -271,7 +271,7 @@ test('(a) signer signs the test petition → count increments', async ({ page })
 test('(b) signer withdraws → count decrements, sign CTA returns', async ({ page }) => {
   await loginAs(page, SIGNER_EMAIL, PASSWORD)
   await page.locator('[data-testid="sidebar-feed"]').click()
-  await page.locator('#feed-tab-petitions').click()
+  await page.locator('[data-control="b-side-section-petitions"]').click()
   await page.locator('#feed-panel-petitions').waitFor({ state: 'visible', timeout: 15_000 })
 
   // Scope to #petitions-panel-all to avoid strict-mode double-match with #petitions-panel-signed
@@ -318,7 +318,7 @@ test('(c) signer re-signs, then the admin export returns the FULL name and sets 
   // Re-sign as signer so there is a signature to export
   await loginAs(page, SIGNER_EMAIL, PASSWORD)
   await page.locator('[data-testid="sidebar-feed"]').click()
-  await page.locator('#feed-tab-petitions').click()
+  await page.locator('[data-control="b-side-section-petitions"]').click()
   await page.locator('#feed-panel-petitions').waitFor({ state: 'visible', timeout: 15_000 })
   // Scope to #petitions-panel-all to avoid strict-mode double-match with #petitions-panel-signed
   const allPanel = page.locator('#petitions-panel-all')
@@ -353,7 +353,7 @@ test('(c) signer re-signs, then the admin export returns the FULL name and sets 
 test('(d) after export the withdraw control is gone + the RPC rejects locked withdrawal', async ({ page }) => {
   await loginAs(page, SIGNER_EMAIL, PASSWORD)
   await page.locator('[data-testid="sidebar-feed"]').click()
-  await page.locator('#feed-tab-petitions').click()
+  await page.locator('[data-control="b-side-section-petitions"]').click()
   await page.locator('#feed-panel-petitions').waitFor({ state: 'visible', timeout: 15_000 })
 
   // Scope to #petitions-panel-all to avoid strict-mode double-match with #petitions-panel-signed

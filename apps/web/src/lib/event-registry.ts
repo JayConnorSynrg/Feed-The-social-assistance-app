@@ -268,6 +268,8 @@ export const EVENT_REGISTRY: Readonly<Record<string, readonly string[]>> = {
   'federation.sync.triggered': ['peerId', 'result'],
   'federation.sync_data.fetch_failed': [],
   'federation.sync_logs.fetch_failed': [],
+  'feed.composer.open': ['post_type', 'width_bucket'],
+  'feed.section.open': ['section', 'source'],
   'feed.like.toggle_failed': ['postId'],
   'feed.load.complete': ['has_geo', 'mode', 'page', 'page_size'],
   'feed.load.error': ['has_geo', 'mode', 'page', 'page_size'],

@@ -38,7 +38,7 @@ beforeEach(() => {
 })
 
 async function poll(question: string, options: string[], pollEndsAt = '') {
-  const c = mount(() => StructuredForm({ kind: 'poll', locale: 'en', resourceOptions: [], onCreated: () => {}, onDone: () => {} }))
+  const c = mount(() => StructuredForm({ kind: 'poll', locale: 'en', resourceOptions: [], onCreated: () => {}, onAnnounce: () => {}, onDone: () => {} }))
   const f = findAll(c.tree(), (e) => e.type === PostFormFields)[0] as El
   ;(f.props.onChange as (d: unknown) => void)({ ...(f.props.draft as object), content: question, options, pollEndsAt })
   c.rerender()

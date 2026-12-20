@@ -31,7 +31,8 @@ import { useProfileLocale } from '@/hooks/use-profile-locale'
 import { dir, type Locale } from '@/lib/i18n'
 import { shellT, type ShellMessages } from '@/lib/i18n-shell'
 import { widthBucket, type DocumentsAccess } from '@/lib/panel-access'
-import { resolveFeedSubtab } from '@/components/feed/feed-subtab'
+import { resolveFeedSubtab, type FeedSubtab } from '@/components/feed/feed-subtab'
+import { feedChromeT, type FeedChromeMessages } from '@/lib/i18n-feed-chrome'
 
 type PanelType = 'chat' | 'map' | 'programs' | 'feed' | 'applications' | 'documents' | 'forms' | 'settings' | 'overview' | 'messages' | 'wizard' | 'petitions' | 'events' | 'businesses' | 'organizations'
 
@@ -207,18 +208,32 @@ function AccountBlock({ surface, locale, isAuthenticated, authLoading, userName,
   )
 }
 
+/** The Community panel's sections, in the order the sub-tab row had them (feed-subtab.ts). */
+const FEED_SECTIONS: ReadonlyArray<[FeedSubtab, keyof FeedChromeMessages]> = [
+  ['feed', 'tabFeed'],
+  ['events', 'tabEvents'],
+  ['businesses', 'tabBusinesses'],
+  ['organizations', 'tabOrganizations'],
+  ['petitions', 'tabPetitions'],
+  ['messages', 'tabMessages'],
+]
+
 function NavList({
   surface,
   locale,
   access,
   onNavigate,
+  onSection,
 }: {
   surface: 'dr' | 'side'
   locale: Locale
   access: DocumentsAccess
   onNavigate: (panel: NavPanel) => void
+  /** Open one of the Community panel's six sections (approved feed variant C: they live here). */
+  onSection: (section: FeedSubtab) => void
 }) {
-  const { activePanel } = useShellContext()
+  const { activePanel, panelParams } = useShellContext()
+  const activeSection = activePanel === 'feed' ? resolveFeedSubtab(panelParams?.subtab) : null
   const { tier } = useAdminTier()
   return (
     <div className="flex flex-col gap-1 px-2 py-2">
@@ -230,12 +245,13 @@ function NavList({
           {group.items.map(({ panel, icon: Icon, label }) => {
             const isActive = activePanel === panel
             return (
+              <React.Fragment key={panel}>
               <button
-                key={panel}
                 type="button"
                 data-control={`b-${surface}-${panel}`}
                 data-testid={surface === 'side' ? `sidebar-${panel}` : undefined}
-                aria-current={isActive ? 'page' : undefined}
+                // Community's own entry is never "current": the section entry under it (always one) is.
+                aria-current={isActive && panel !== 'feed' ? 'page' : undefined}
                 onClick={() => onNavigate(panel)}
                 className={`flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-start text-sm ${
                   isActive ? 'bg-lime-100 font-semibold text-[#3d4d1c]' : 'text-stone-800 hover:bg-stone-100'
@@ -244,6 +260,25 @@ function NavList({
                 <Icon aria-hidden="true" className="h-5 w-5 shrink-0" />
                 <span className="min-w-0">{shellT(locale, label)}</span>
               </button>
+              {panel === 'feed' && (
+                <div role="group" aria-label={feedChromeT(locale, 'sectionsAria')} className="ms-6 flex flex-col border-s border-stone-200 ps-2">
+                  {FEED_SECTIONS.map(([section, key]) => (
+                    <button
+                      key={section}
+                      type="button"
+                      data-control={`b-${surface}-section-${section}`}
+                      aria-current={activeSection === section ? 'page' : undefined}
+                      onClick={() => onSection(section)}
+                      className={`flex min-h-11 w-full items-center rounded-lg px-3 py-1.5 text-start text-sm ${
+                        activeSection === section ? 'font-semibold text-[#3d4d1c]' : 'text-stone-700 hover:bg-stone-100'
+                      }`}
+                    >
+                      {feedChromeT(locale, key)}
+                    </button>
+                  ))}
+                </div>
+              )}
+              </React.Fragment>
             )
           })}
           {group.label === 'groupYours' && tier != null && (
@@ -551,6 +586,13 @@ export function FeedShell({
     logPanelSwitch(panel, source)
     if (source === 'drawer') closeDrawer()
   }
+  // A section: Feed is the base panel (clears the sub-tab); the others are PANEL_ALIASES, so the
+  // hash, Back / Forward and deep links stay one code path. One feed.section.open row per tap.
+  const openSectionFrom = (source: 'drawer' | 'side_menu') => (section: FeedSubtab) => {
+    setActivePanel(section === 'feed' ? 'feed' : section)
+    logEvent('feed.section.open', { section, source })
+    if (source === 'drawer') closeDrawer()
+  }
 
   // Memoize context value so consumers only re-render when relevant state changes.
   const shellValue = useMemo<ShellContextType>(() => ({
@@ -586,7 +628,7 @@ export function FeedShell({
             <div className="px-2 pt-3"><Logo locale={locale} onHome={goHome} /></div>
             {!isAuthenticated && <AccountBlock surface="side" locale={locale} {...account} />}
             <div className="min-h-0 flex-1 overflow-y-auto">
-              <NavList surface="side" locale={locale} access={documentsAccess} onNavigate={navigateFrom('side_menu')} />
+              <NavList surface="side" locale={locale} access={documentsAccess} onNavigate={navigateFrom('side_menu')} onSection={openSectionFrom('side_menu')} />
             </div>
             {isAuthenticated && <AccountBlock surface="side" locale={locale} {...account} />}
           </nav>
@@ -733,7 +775,7 @@ export function FeedShell({
               </div>
               {/* Visitors meet Sign up / Sign in first; members find their account at the foot. */}
               {!isAuthenticated && <AccountBlock surface="dr" locale={locale} {...account} />}
-              <NavList surface="dr" locale={locale} access={documentsAccess} onNavigate={navigateFrom('drawer')} />
+              <NavList surface="dr" locale={locale} access={documentsAccess} onNavigate={navigateFrom('drawer')} onSection={openSectionFrom('drawer')} />
               {isAuthenticated && <div className="mt-auto"><AccountBlock surface="dr" locale={locale} {...account} /></div>}
             </nav>
         </>

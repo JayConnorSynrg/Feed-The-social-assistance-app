@@ -7,7 +7,8 @@
 // locales. Same shape and rules as its siblings (i18n-event-member.ts): look up with
 // feedChromeT(locale, key) (English fallback). Parity is enforced by i18n-feed-chrome.test.ts.
 // Post cards, the composer, comments and the safety strip have their own dictionaries (Releases 2
-// and 3). ht, so, am and hmn need native-speaker review.
+// and 3). ht, so, am and hmn need native-speaker review: every such string is listed in
+// docs/i18n-native-review.md.
 
 import { translate, type Locale } from './i18n'
 
@@ -47,6 +48,12 @@ export interface FeedChromeMessages {
   /** Load more, while the next page loads. */
   loadingMore: string
   loadMore: string
+  /** The digest's group headings (variant C): requests, offers, upcoming events, polls and petitions, everything else. */
+  groupAsking: string
+  groupOffers: string
+  groupComingUp: string
+  groupHaveYourSay: string
+  groupUpdates: string
 }
 
 export const feedChromeMessages: Record<Locale, FeedChromeMessages> = {
@@ -77,6 +84,11 @@ export const feedChromeMessages: Record<Locale, FeedChromeMessages> = {
     emptyBody: 'Be the first to share something!',
     loadingMore: 'Loading…',
     loadMore: 'Load more posts',
+    groupAsking: 'Neighbors asking',
+    groupOffers: 'Offers',
+    groupComingUp: 'Coming up',
+    groupHaveYourSay: 'Have your say',
+    groupUpdates: 'Updates',
   },
   es: {
     feedTitle: 'Publicaciones de la comunidad',
@@ -105,6 +117,11 @@ export const feedChromeMessages: Record<Locale, FeedChromeMessages> = {
     emptyBody: '¡Sé la primera persona en compartir algo!',
     loadingMore: 'Cargando…',
     loadMore: 'Cargar más publicaciones',
+    groupAsking: 'Vecinos que piden ayuda',
+    groupOffers: 'Ofertas',
+    groupComingUp: 'Próximamente',
+    groupHaveYourSay: 'Opina',
+    groupUpdates: 'Novedades',
   },
   ht: {
     feedTitle: 'Piblikasyon kominote a',
@@ -133,6 +150,11 @@ export const feedChromeMessages: Record<Locale, FeedChromeMessages> = {
     emptyBody: 'Se ou ki ka premye pataje yon bagay!',
     loadingMore: 'N ap chaje…',
     loadMore: 'Chaje plis piblikasyon',
+    groupAsking: 'Vwazen k ap mande',
+    groupOffers: 'Òf',
+    groupComingUp: 'K ap vini',
+    groupHaveYourSay: 'Bay opinyon ou',
+    groupUpdates: 'Nouvèl',
   },
   vi: {
     feedTitle: 'Bảng tin cộng đồng',
@@ -161,6 +183,11 @@ export const feedChromeMessages: Record<Locale, FeedChromeMessages> = {
     emptyBody: 'Hãy là người đầu tiên chia sẻ!',
     loadingMore: 'Đang tải…',
     loadMore: 'Tải thêm bài đăng',
+    groupAsking: 'Hàng xóm cần giúp',
+    groupOffers: 'Đề nghị giúp đỡ',
+    groupComingUp: 'Sắp diễn ra',
+    groupHaveYourSay: 'Góp ý kiến',
+    groupUpdates: 'Cập nhật',
   },
   ar: {
     feedTitle: 'منشورات المجتمع',
@@ -189,6 +216,11 @@ export const feedChromeMessages: Record<Locale, FeedChromeMessages> = {
     emptyBody: 'كن أول من يشارك شيئًا!',
     loadingMore: 'جارٍ التحميل…',
     loadMore: 'تحميل المزيد من المنشورات',
+    groupAsking: 'جيران يطلبون المساعدة',
+    groupOffers: 'عروض',
+    groupComingUp: 'قريبًا',
+    groupHaveYourSay: 'شارك برأيك',
+    groupUpdates: 'مستجدات',
   },
   zh: {
     feedTitle: '社区动态',
@@ -217,6 +249,11 @@ export const feedChromeMessages: Record<Locale, FeedChromeMessages> = {
     emptyBody: '来做第一个分享的人吧！',
     loadingMore: '正在加载…',
     loadMore: '加载更多帖子',
+    groupAsking: '邻居求助',
+    groupOffers: '提供帮助',
+    groupComingUp: '即将举行',
+    groupHaveYourSay: '发表意见',
+    groupUpdates: '动态',
   },
   so: {
     feedTitle: 'Qoraallada bulshada',
@@ -245,6 +282,11 @@ export const feedChromeMessages: Record<Locale, FeedChromeMessages> = {
     emptyBody: 'Noqo qofka ugu horreeya ee wax la wadaaga!',
     loadingMore: 'Waa la soo shubayaa…',
     loadMore: 'Soo shub qoraallo kale',
+    groupAsking: 'Deris codsanaya',
+    groupOffers: 'Dalabyo',
+    groupComingUp: 'Soo socda',
+    groupHaveYourSay: "Ra'yigaaga dhiib",
+    groupUpdates: 'Warar cusub',
   },
   fr: {
     feedTitle: 'Fil de la communauté',
@@ -273,6 +315,11 @@ export const feedChromeMessages: Record<Locale, FeedChromeMessages> = {
     emptyBody: 'Soyez la première personne à partager quelque chose !',
     loadingMore: 'Chargement…',
     loadMore: 'Charger plus de publications',
+    groupAsking: 'Voisins qui demandent',
+    groupOffers: 'Offres',
+    groupComingUp: 'À venir',
+    groupHaveYourSay: 'Donnez votre avis',
+    groupUpdates: 'Actualités',
   },
   pt: {
     feedTitle: 'Feed da comunidade',
@@ -301,6 +348,11 @@ export const feedChromeMessages: Record<Locale, FeedChromeMessages> = {
     emptyBody: 'Seja a primeira pessoa a compartilhar algo!',
     loadingMore: 'Carregando…',
     loadMore: 'Carregar mais publicações',
+    groupAsking: 'Vizinhos pedindo ajuda',
+    groupOffers: 'Ofertas',
+    groupComingUp: 'Em breve',
+    groupHaveYourSay: 'Dê sua opinião',
+    groupUpdates: 'Novidades',
   },
   ru: {
     feedTitle: 'Лента сообщества',
@@ -329,6 +381,11 @@ export const feedChromeMessages: Record<Locale, FeedChromeMessages> = {
     emptyBody: 'Поделитесь чем-нибудь первым!',
     loadingMore: 'Загрузка…',
     loadMore: 'Загрузить ещё публикации',
+    groupAsking: 'Соседи просят',
+    groupOffers: 'Предложения',
+    groupComingUp: 'Скоро',
+    groupHaveYourSay: 'Выскажитесь',
+    groupUpdates: 'Новости',
   },
   ko: {
     feedTitle: '커뮤니티 피드',
@@ -357,6 +414,11 @@ export const feedChromeMessages: Record<Locale, FeedChromeMessages> = {
     emptyBody: '가장 먼저 무언가를 공유해 보세요!',
     loadingMore: '불러오는 중…',
     loadMore: '게시물 더 보기',
+    groupAsking: '이웃의 요청',
+    groupOffers: '나눔',
+    groupComingUp: '다가오는 일정',
+    groupHaveYourSay: '의견 내기',
+    groupUpdates: '소식',
   },
   tl: {
     feedTitle: 'Feed ng komunidad',
@@ -385,6 +447,11 @@ export const feedChromeMessages: Record<Locale, FeedChromeMessages> = {
     emptyBody: 'Ikaw na ang maunang magbahagi!',
     loadingMore: 'Nilo-load…',
     loadMore: 'Mag-load pa ng mga post',
+    groupAsking: 'Humihingi ang mga kapitbahay',
+    groupOffers: 'Mga alok',
+    groupComingUp: 'Paparating',
+    groupHaveYourSay: 'Magbigay ng opinyon',
+    groupUpdates: 'Mga update',
   },
   am: {
     feedTitle: 'የማህበረሰብ ልጥፎች',
@@ -413,6 +480,11 @@ export const feedChromeMessages: Record<Locale, FeedChromeMessages> = {
     emptyBody: 'የመጀመሪያው አጋሪ ይሁኑ!',
     loadingMore: 'በመጫን ላይ…',
     loadMore: 'ተጨማሪ ልጥፎችን ጫን',
+    groupAsking: 'ጎረቤቶች የሚጠይቁት',
+    groupOffers: 'ቅናሾች',
+    groupComingUp: 'በቅርቡ',
+    groupHaveYourSay: 'አስተያየትዎን ይስጡ',
+    groupUpdates: 'ዜናዎች',
   },
   hmn: {
     feedTitle: 'Cov ntawv tshaj tawm hauv zej zog',
@@ -441,6 +513,11 @@ export const feedChromeMessages: Record<Locale, FeedChromeMessages> = {
     emptyBody: 'Ua thawj tus qhia ib yam dab tsi!',
     loadingMore: 'Tab tom thauj…',
     loadMore: 'Thauj ntxiv cov ntawv tshaj tawm',
+    groupAsking: 'Cov neeg zej zog thov kev pab',
+    groupOffers: 'Kev muab pab',
+    groupComingUp: 'Yuav los txog',
+    groupHaveYourSay: 'Qhia koj lub tswv yim',
+    groupUpdates: 'Cov xov tshiab',
   },
 }
 
