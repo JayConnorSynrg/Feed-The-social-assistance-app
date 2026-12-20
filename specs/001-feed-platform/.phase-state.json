@@ -1045,7 +1045,7 @@
     "feed-mobile-community": {
       "status": "BUILT_PR_OPEN",
       "branch": "feat/feed-mobile-community",
-      "pr": null,
+      "pr": 263,
       "base": "feat/feed-mobile-shell cf72a41 (PR #262)",
       "migration": null,
       "note": "Approved feed variant C: today digest (Neighbors asking / Offers / Coming up / Have your say / Updates; components/feed/feed-digest.ts, one pure group per post_type with assertNever, ranked order kept per group); the six sections are drawer / side-menu entries under Community & Messages (sub-tab row removed; aliases, hashes and focus links unchanged); inline composer with type chips (post-type-wizard.tsx InlineComposer replaces the sheet). No impact header until PR #251's community_impact_summary exists. Events feed.composer.open, feed.section.open."
