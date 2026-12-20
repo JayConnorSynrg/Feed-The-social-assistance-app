@@ -2048,6 +2048,11 @@ export function FeedPanel() {
     ? mergeRankedFeedItems(filteredPosts, eventItems)
     : filteredPosts.map((post) => ({ kind: 'post', post }))
 
+  // The composer column holds the composer (members), the guest prompt, the follow error (follows
+  // need an account) and the safety strip; with none of them (a logged-out visitor and no alerts)
+  // the digest takes the full width.
+  const hasComposerColumn = isAuthenticated || safetyAlerts.length > 0
+
   return (
     <>
     {/* Review modal — rendered at panel root so it can overlay everything */}
@@ -2245,7 +2250,7 @@ export function FeedPanel() {
         >
           {/* Variant C — today digest: the composer column, then the grouped list. From a 48rem-wide
               slot (landscape phones up) the two sit side by side; narrower, they stack. */}
-          <div className="flex flex-col @3xl:grid @3xl:grid-cols-2 @3xl:items-start @3xl:gap-6">
+          <div className={hasComposerColumn ? 'flex flex-col @3xl:grid @3xl:grid-cols-2 @3xl:items-start @3xl:gap-6' : 'flex flex-col'}>
           <div className="min-w-0">
           {/* Create Post Card — full users only; guests see account prompt */}
           {isAuthenticated && !isAnonymous && (

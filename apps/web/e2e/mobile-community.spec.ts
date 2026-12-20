@@ -26,6 +26,12 @@ async function settled(page: Page) {
 async function noOverflow(page: Page) {
   const { sw, cw } = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }))
   expect(sw, 'page scrolls sideways').toBeLessThanOrEqual(cw)
+  // The shell card clips its content, so also check that the open section fits its own width.
+  const clipped = await page.evaluate(() => {
+    const region = document.querySelector<HTMLElement>('[id^="feed-panel-"]')
+    return region ? region.scrollWidth - region.clientWidth : 0
+  })
+  expect(clipped, 'section wider than its slot').toBeLessThanOrEqual(0)
 }
 
 /** The feed has loaded: digest groups (production has posts) or its load error. */
