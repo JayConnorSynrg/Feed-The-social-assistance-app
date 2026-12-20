@@ -21,6 +21,11 @@ describe('community.section.search payload', () => {
       expect(Object.keys(sectionSearchAttrs('events', q, 7)).sort()).toEqual(['query_len_bucket', 'result_bucket', 'section'])
     }
   })
+  it('the same for every section', () => {
+    for (const section of ['businesses', 'organizations'] as const) {
+      expect(JSON.stringify(sectionSearchAttrs(section, 'zzpantryzz', 2))).not.toContain('pantry')
+    }
+  })
   it('buckets', () => {
     expect(['', 'ab', 'abc', 'abcd'].map(queryLenBucket)).toEqual(['0', '1-3', '1-3', '4+'])
     expect([0, 1, 2, 5, 6].map(resultBucket)).toEqual(['0', '1', '2-5', '2-5', '6+'])
@@ -37,6 +42,11 @@ describe('every logger call in the sections passes the query only through sectio
     '../components/community/category-chips.tsx',
     '../components/community/section-tabs.tsx',
     '../components/community/tile.tsx',
+    '../components/community/directory-tile.tsx',
+    '../components/community/use-directory-section.ts',
+    '../components/panels/businesses-panel.tsx',
+    '../components/panels/organizations-panel.tsx',
+    './business-tile-data.ts',
   ]
   /** The text of each logEvent( / withMetric( / logger.x( call, through its closing parenthesis. */
   const calls = (src: string) => {
@@ -61,7 +71,7 @@ describe('every logger call in the sections passes the query only through sectio
   })
   it('no community / events label key can carry text', () => {
     for (const [name, keys] of Object.entries(EVENT_REGISTRY)) {
-      if (!/^(community\.|events\.)/.test(name)) continue
+      if (!/^(community\.|events\.|business\.tile\.)/.test(name)) continue
       for (const k of keys) expect(k, `${name}.${k}`).not.toMatch(/query$|^q$|text|term/)
     }
   })

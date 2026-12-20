@@ -2095,6 +2095,42 @@ step in that test, and the test fails until the list below is regenerated.
 | `cancel` | hmn | Cancel | Tso tseg | 2026-11-15 | machine-drafted, needs native review |
 | `signInPrompt` | hmn | Sign in to check in to events. | Nkag mus kom sau npe tuaj koom cov xwm txheej. | 2026-11-15 | machine-drafted, needs native review |
 | `signIn` | hmn | Sign in | Nkag mus | 2026-11-15 | machine-drafted, needs native review |
+| `searchBusinesses` | ht | Search businesses | Chèche biznis | 2026-12-20 | machine-drafted, needs native review |
+| `searchOrganizations` | ht | Search organizations | Chèche òganizasyon | 2026-12-20 | machine-drafted, needs native review |
+| `businessCount` | ht | {n} of {total} businesses | {n} sou {total} biznis | 2026-12-20 | machine-drafted, needs native review |
+| `organizationCount` | ht | {n} of {total} organizations | {n} sou {total} òganizasyon | 2026-12-20 | machine-drafted, needs native review |
+| `noMatchBusinesses` | ht | No businesses match your search. | Pa gen biznis ki koresponn ak rechèch ou. | 2026-12-20 | machine-drafted, needs native review |
+| `noMatchOrganizations` | ht | No organizations match your search. | Pa gen òganizasyon ki koresponn ak rechèch ou. | 2026-12-20 | machine-drafted, needs native review |
+| `orgType` | ht | Type | Kalite | 2026-12-20 | machine-drafted, needs native review |
+| `website` | ht | Website | Sit entènèt | 2026-12-20 | machine-drafted, needs native review |
+| `openFullPage` | ht | Open full page | Louvri tout paj la | 2026-12-20 | machine-drafted, needs native review |
+| `searchBusinesses` | so | Search businesses | Raadi ganacsiyada | 2026-12-20 | machine-drafted, needs native review |
+| `searchOrganizations` | so | Search organizations | Raadi ururrada | 2026-12-20 | machine-drafted, needs native review |
+| `businessCount` | so | {n} of {total} businesses | {n} ka mid ah {total} ganacsi | 2026-12-20 | machine-drafted, needs native review |
+| `organizationCount` | so | {n} of {total} organizations | {n} ka mid ah {total} urur | 2026-12-20 | machine-drafted, needs native review |
+| `noMatchBusinesses` | so | No businesses match your search. | Ma jiro ganacsi u dhigma raadintaada. | 2026-12-20 | machine-drafted, needs native review |
+| `noMatchOrganizations` | so | No organizations match your search. | Ma jiro urur u dhigma raadintaada. | 2026-12-20 | machine-drafted, needs native review |
+| `orgType` | so | Type | Nooca | 2026-12-20 | machine-drafted, needs native review |
+| `website` | so | Website | Bogga internetka | 2026-12-20 | machine-drafted, needs native review |
+| `openFullPage` | so | Open full page | Fur bogga oo dhan | 2026-12-20 | machine-drafted, needs native review |
+| `searchBusinesses` | am | Search businesses | ንግዶችን ይፈልጉ | 2026-12-20 | machine-drafted, needs native review |
+| `searchOrganizations` | am | Search organizations | ድርጅቶችን ይፈልጉ | 2026-12-20 | machine-drafted, needs native review |
+| `businessCount` | am | {n} of {total} businesses | ከ{total} ንግዶች {n} | 2026-12-20 | machine-drafted, needs native review |
+| `organizationCount` | am | {n} of {total} organizations | ከ{total} ድርጅቶች {n} | 2026-12-20 | machine-drafted, needs native review |
+| `noMatchBusinesses` | am | No businesses match your search. | ከፍለጋዎ ጋር የሚዛመድ ንግድ የለም። | 2026-12-20 | machine-drafted, needs native review |
+| `noMatchOrganizations` | am | No organizations match your search. | ከፍለጋዎ ጋር የሚዛመድ ድርጅት የለም። | 2026-12-20 | machine-drafted, needs native review |
+| `orgType` | am | Type | ዓይነት | 2026-12-20 | machine-drafted, needs native review |
+| `website` | am | Website | ድረ-ገጽ | 2026-12-20 | machine-drafted, needs native review |
+| `openFullPage` | am | Open full page | ሙሉውን ገጽ ክፈት | 2026-12-20 | machine-drafted, needs native review |
+| `searchBusinesses` | hmn | Search businesses | Nrhiav cov lag luam | 2026-12-20 | machine-drafted, needs native review |
+| `searchOrganizations` | hmn | Search organizations | Nrhiav cov koom haum | 2026-12-20 | machine-drafted, needs native review |
+| `businessCount` | hmn | {n} of {total} businesses | {n} ntawm {total} cov lag luam | 2026-12-20 | machine-drafted, needs native review |
+| `organizationCount` | hmn | {n} of {total} organizations | {n} ntawm {total} cov koom haum | 2026-12-20 | machine-drafted, needs native review |
+| `noMatchBusinesses` | hmn | No businesses match your search. | Tsis muaj lag luam twg phim koj qhov kev nrhiav. | 2026-12-20 | machine-drafted, needs native review |
+| `noMatchOrganizations` | hmn | No organizations match your search. | Tsis muaj koom haum twg phim koj qhov kev nrhiav. | 2026-12-20 | machine-drafted, needs native review |
+| `orgType` | hmn | Type | Hom | 2026-12-20 | machine-drafted, needs native review |
+| `website` | hmn | Website | Lub vev xaib | 2026-12-20 | machine-drafted, needs native review |
+| `openFullPage` | hmn | Open full page | Qhib tag nrho nplooj ntawv | 2026-12-20 | machine-drafted, needs native review |
 
 ### `lib/i18n-documents.ts`
 
