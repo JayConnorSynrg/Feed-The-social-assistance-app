@@ -2026,6 +2026,7 @@ step in that test, and the test fails until the list below is regenerated.
 | `viewsLabel` | ht | Event views | Fason pou wè evènman yo | 2026-11-15 | machine-drafted, needs native review |
 | `tabSearch` | ht | Search | Chèche | 2026-11-15 | machine-drafted, needs native review |
 | `tabCalendar` | ht | Calendar | Kalandriye | 2026-11-15 | machine-drafted, needs native review |
+| `viewBack` | ht | Back | Retounen | 2026-12-20 | machine-drafted, needs native review |
 | `searchLabel` | ht | Search events | Chèche evènman | 2026-11-15 | machine-drafted, needs native review |
 | `searchPlaceholder` | ht | Search | Chèche | 2026-11-15 | machine-drafted, needs native review |
 | `category` | ht | Category | Kategori | 2026-11-15 | machine-drafted, needs native review |
@@ -2056,6 +2057,7 @@ step in that test, and the test fails until the list below is regenerated.
 | `viewsLabel` | so | Event views | Hababka dhacdooyinka loo eego | 2026-11-15 | machine-drafted, needs native review |
 | `tabSearch` | so | Search | Raadi | 2026-11-15 | machine-drafted, needs native review |
 | `tabCalendar` | so | Calendar | Kalandarka | 2026-11-15 | machine-drafted, needs native review |
+| `viewBack` | so | Back | Dib u noqo | 2026-12-20 | machine-drafted, needs native review |
 | `searchLabel` | so | Search events | Raadi dhacdooyin | 2026-11-15 | machine-drafted, needs native review |
 | `searchPlaceholder` | so | Search | Raadi | 2026-11-15 | machine-drafted, needs native review |
 | `category` | so | Category | Qaybta | 2026-11-15 | machine-drafted, needs native review |
@@ -2086,6 +2088,7 @@ step in that test, and the test fails until the list below is regenerated.
 | `viewsLabel` | am | Event views | የዝግጅት እይታዎች | 2026-11-15 | machine-drafted, needs native review |
 | `tabSearch` | am | Search | ፈልግ | 2026-11-15 | machine-drafted, needs native review |
 | `tabCalendar` | am | Calendar | የቀን መቁጠሪያ | 2026-11-15 | machine-drafted, needs native review |
+| `viewBack` | am | Back | ተመለስ | 2026-12-20 | machine-drafted, needs native review |
 | `searchLabel` | am | Search events | ዝግጅቶችን ይፈልጉ | 2026-11-15 | machine-drafted, needs native review |
 | `searchPlaceholder` | am | Search | ፈልግ | 2026-11-15 | machine-drafted, needs native review |
 | `category` | am | Category | ምድብ | 2026-11-15 | machine-drafted, needs native review |
@@ -2116,6 +2119,7 @@ step in that test, and the test fails until the list below is regenerated.
 | `viewsLabel` | hmn | Event views | Txoj kev saib cov xwm txheej | 2026-11-15 | machine-drafted, needs native review |
 | `tabSearch` | hmn | Search | Nrhiav | 2026-11-15 | machine-drafted, needs native review |
 | `tabCalendar` | hmn | Calendar | Daim ntawv qhia hnub | 2026-11-15 | machine-drafted, needs native review |
+| `viewBack` | hmn | Back | Rov qab | 2026-12-20 | machine-drafted, needs native review |
 | `searchLabel` | hmn | Search events | Nrhiav cov xwm txheej | 2026-11-15 | machine-drafted, needs native review |
 | `searchPlaceholder` | hmn | Search | Nrhiav | 2026-11-15 | machine-drafted, needs native review |
 | `category` | hmn | Category | Pawg | 2026-11-15 | machine-drafted, needs native review |

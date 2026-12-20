@@ -27,7 +27,8 @@
 // portalled under <body>, outside the card's lang wrapper, so it carries `lang` itself; `dir` comes
 // from the root.
 
-import type { ReactElement, ReactNode, Ref } from 'react'
+import { useState, type ReactElement, type ReactNode, type Ref } from 'react'
+import { createPortal } from 'react-dom'
 import { DropdownMenu as Menu } from 'radix-ui'
 import { Loader2, MoreHorizontal } from 'lucide-react'
 import { dir, type Locale } from '@/lib/i18n'
@@ -76,6 +77,13 @@ export interface CardActionsMenuProps {
   onOpenChange?: (open: boolean) => void
   /** An item's work is in progress: the trigger shows a spinner and says so (aria-busy). */
   busy?: boolean
+  /** 'popover' = variant C/D's look: a 44×44 trigger, 48 px items, a wider rounded panel, lime-700
+   *  rings, and a transparent backdrop that takes the outside tap (it closes the menu and never
+   *  reaches the tile underneath). Same menu semantics and keys. */
+  variant?: 'menu' | 'popover'
+  /** The menu closed and is about to return focus to the trigger (preventDefault keeps it where
+   *  an item's own view put it). */
+  onCloseAutoFocus?: (event: Event) => void
 }
 
 const FOCUS_RING = 'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2'
@@ -83,6 +91,9 @@ const FOCUS_RING = 'focus-visible:outline-hidden focus-visible:ring-2 focus-visi
 export const CARD_MENU_TRIGGER_CLASS =
   'inline-flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-lg text-stone-700 hover:bg-stone-200 data-[state=open]:bg-stone-200 ' +
   FOCUS_RING
+
+export const CARD_MENU_POPOVER_TRIGGER_CLASS =
+  'inline-flex size-11 flex-shrink-0 items-center justify-center rounded-full text-stone-700 hover:bg-stone-200 data-[state=open]:bg-stone-200 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700 focus-visible:ring-offset-2'
 
 const ITEM_COMMON =
   'flex min-h-9 select-none rounded-md px-3 py-1.5 text-sm outline-hidden ' +
@@ -104,8 +115,14 @@ export function hasMenuItems(sections: readonly CardMenuSection[]): boolean {
   return visibleSections(sections).length > 0
 }
 
+/** A class for the popover variant: 48 px rows and lime-700 rings. */
+export function popoverClass(cls: string): string {
+  return cls.replace('min-h-9', 'min-h-12').replace('ring-brand', 'ring-lime-700')
+}
+
 /** The items of an open menu, sections separated (render inside Menu.Content). */
-export function CardMenuItems({ sections }: { sections: readonly CardMenuSection[] }) {
+export function CardMenuItems({ sections, popover = false }: { sections: readonly CardMenuSection[]; popover?: boolean }) {
+  const c = (cls: string) => (popover ? popoverClass(cls) : cls)
   return (
     <>
       {visibleSections(sections).map((section, i) => (
@@ -114,7 +131,7 @@ export function CardMenuItems({ sections }: { sections: readonly CardMenuSection
           {section.items.map((item) => {
             if (item.kind === 'link') {
               return (
-                <Menu.Item key={item.id} asChild className={CARD_MENU_ITEM_CLASS}>
+                <Menu.Item key={item.id} asChild className={c(CARD_MENU_ITEM_CLASS)}>
                   {item.element}
                 </Menu.Item>
               )
@@ -123,7 +140,7 @@ export function CardMenuItems({ sections }: { sections: readonly CardMenuSection
               return (
                 <Menu.Item
                   key={item.id}
-                  className={CARD_MENU_UNAVAILABLE_CLASS}
+                  className={c(CARD_MENU_UNAVAILABLE_CLASS)}
                   aria-disabled="true"
                   data-testid={item.testId}
                   onSelect={(e) => e.preventDefault()}
@@ -139,7 +156,7 @@ export function CardMenuItems({ sections }: { sections: readonly CardMenuSection
             return (
               <Menu.Item
                 key={item.id}
-                className={item.destructive ? CARD_MENU_DESTRUCTIVE_CLASS : CARD_MENU_ITEM_CLASS}
+                className={c(item.destructive ? CARD_MENU_DESTRUCTIVE_CLASS : CARD_MENU_ITEM_CLASS)}
                 data-testid={item.testId}
                 onSelect={item.onSelect}
               >
@@ -155,10 +172,16 @@ export function CardMenuItems({ sections }: { sections: readonly CardMenuSection
 }
 
 /** The ⋯ menu button and its menu. Renders nothing when no section has an item. */
-export function CardActionsMenu({ sections, triggerLabel, locale, triggerRef, testId, onOpenChange, busy = false }: CardActionsMenuProps) {
+export function CardActionsMenu({ sections, triggerLabel, locale, triggerRef, testId, onOpenChange, busy = false, variant = 'menu', onCloseAutoFocus }: CardActionsMenuProps) {
+  const [open, setOpen] = useState(false)
   if (!hasMenuItems(sections)) return null
+  const popover = variant === 'popover'
+  const onRootOpenChange = (next: boolean) => {
+    setOpen(next)
+    onOpenChange?.(next)
+  }
   return (
-    <Menu.Root dir={dir(locale)} onOpenChange={onOpenChange}>
+    <Menu.Root dir={dir(locale)} onOpenChange={onRootOpenChange}>
       <Menu.Trigger asChild>
         <button
           ref={triggerRef}
@@ -166,19 +189,28 @@ export function CardActionsMenu({ sections, triggerLabel, locale, triggerRef, te
           aria-label={triggerLabel}
           aria-busy={busy || undefined}
           data-testid={testId}
-          className={CARD_MENU_TRIGGER_CLASS}
+          data-control={popover ? 'event-menu' : undefined}
+          className={popover ? CARD_MENU_POPOVER_TRIGGER_CLASS : CARD_MENU_TRIGGER_CLASS}
         >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <MoreHorizontal className="h-5 w-5" aria-hidden="true" />}
         </button>
       </Menu.Trigger>
+      {/* The popover's backdrop: an outside tap lands here (Radix closes the menu on it). */}
+      {popover && open && typeof document !== 'undefined' &&
+        createPortal(<div aria-hidden="true" data-control="menu-scrim" className="fixed inset-0 z-40" />, document.body)}
       <Menu.Portal>
         <Menu.Content
           lang={locale}
           align="end"
           sideOffset={4}
-          className="z-50 min-w-[12rem] max-w-[min(20rem,calc(100vw-1rem))] rounded-xl border border-stone-200 bg-white p-1 shadow-lg"
+          onCloseAutoFocus={onCloseAutoFocus}
+          className={
+            popover
+              ? 'z-50 w-60 max-w-[calc(100vw-1rem)] rounded-2xl border border-stone-200 bg-white p-1 shadow-xl forced-colors:border-[CanvasText]'
+              : 'z-50 min-w-[12rem] max-w-[min(20rem,calc(100vw-1rem))] rounded-xl border border-stone-200 bg-white p-1 shadow-lg'
+          }
         >
-          <CardMenuItems sections={sections} />
+          <CardMenuItems sections={sections} popover={popover} />
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>

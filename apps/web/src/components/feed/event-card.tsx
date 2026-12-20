@@ -145,6 +145,21 @@ export function EventCard({
       onCheckedIn(event.occurrenceId, null)
     }
   }, [stepOpen, onCheckedIn, event.occurrenceId])
+  // The card leaves while the answer is still unknown (e.g. the list re-read, or the section closed):
+  // report it once on the way out, so the caller still re-reads the date.
+  const reportUnknown = useRef(() => {})
+  useEffect(() => {
+    reportUnknown.current = () => onCheckedIn(event.occurrenceId, null)
+  }, [onCheckedIn, event.occurrenceId])
+  useEffect(() => {
+    const pending = unknownResult
+    const report = reportUnknown
+    return () => {
+      if (!pending.current) return
+      pending.current = false
+      report.current()
+    }
+  }, [])
 
   // Mount-time "now" (lazy initializer — pure at render; a load remounts the card with a fresh
   // clock). Drives the check-in window + timing label.
@@ -301,7 +316,9 @@ export function EventCard({
   const walkIn = !event.requiresRegistration && (
     <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-green-100 text-green-800">{eventFormT(locale, 'cardWalkIn')}</span>
   )
-  const adminMenu = <EventCardAdminMenu event={event} locale={locale} source={eventAdminSource(surface)} onChanged={onManaged} />
+  const adminMenu = (
+    <EventCardAdminMenu event={event} locale={locale} source={eventAdminSource(surface)} onChanged={onManaged} variant={isTile ? 'popover' : 'menu'} />
+  )
   const ring = highlighted ? ` ${EVENT_CARD_HIGHLIGHT}` : ''
 
   if (isTile) {

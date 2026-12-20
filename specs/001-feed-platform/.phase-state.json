@@ -1077,6 +1077,15 @@
       "migration": null,
       "checklist": "1.6.66",
       "note": "PR-3 of page F (variant D): Petitions as B tiles on the shared kit (search, cause chips inside All/Signed, large count, Sign/Withdraw + Details bar); usePetitions single-flight sign/withdraw, first-party withdraw log, one fetch shared by FeedPanel and PetitionsPanel."
+    },
+    "feed-sections-admin-d": {
+      "status": "BUILT_PR_OPEN",
+      "branch": "feature/feed-sections-admin-d",
+      "pr": null,
+      "base": "develop 45fef29",
+      "migration": null,
+      "checklist": "1.6.67",
+      "note": "PR-4 of page F (variant C/D admin): in the Events section an org/platform admin's tile \u22ef is C's popover (44px trigger, 48px rows, backdrop) and Edit event / Add dates / Cancel date open as in-panel views under the section h2 (h3 focused, Back, Escape=Back, pinned footer with safe-area + keyboard inset); one form body each shared with the moderation dialogs (EventEditForm, EventDatesForm, useCancelDate); success returns focus to the same \u22ef then refreshes the card once; deep link closes the view unsaved; feed digest card keeps the dialogs. community.admin.view.open {view,outcome}. Check-in: unknown result reported once on card unmount. Tests: events-panel.admin-view.dom (5), event-form-frames (5), check-in dom +2, e2e mobile-sections-event-admin (8); 5 mutants red."
     }
   }
 }
