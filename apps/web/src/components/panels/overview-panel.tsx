@@ -25,7 +25,8 @@ import { useAuth } from '@/hooks/use-auth'
 import { createClient } from '@/lib/supabase/client'
 import { QUERY_TIMEOUT_MS, isQueryTimeout } from '@/lib/vault'
 import { useProfileLocale } from '@/hooks/use-profile-locale'
-import { dir, type Locale } from '@/lib/i18n'
+import { dir, t, type Locale } from '@/lib/i18n'
+import { shellT } from '@/lib/i18n-shell'
 import { overviewT, type OverviewMessages } from '@/lib/i18n-overview'
 import { splitMessage } from '@/lib/format-message'
 import { dateTimeFormatter } from '@/lib/i18n-intl'
@@ -37,6 +38,9 @@ import { browserTimeZone } from '@/lib/event-time'
 // ============================================
 interface OverviewPanelProps {
   userName?: string
+  /** Documents & Forms (and its Applications / Apply shortcuts) shows only when true — the shell's
+   *  documents gate (lib/panel-access.ts), derived by app/page.tsx. */
+  canOpenDocuments?: boolean
   onNavigateToPanel?: (panel: string) => void
 }
 
@@ -68,7 +72,7 @@ interface UpcomingReminderItemProps {
 // ============================================
 // WELCOME SECTION
 // ============================================
-function WelcomeSection({ userName, locale }: { userName?: string; locale: Locale }) {
+function WelcomeSection({ userName, locale, audience }: { userName?: string; locale: Locale; audience: 'member' | 'guest' | 'visitor' }) {
   const currentDate = dateTimeFormatter(locale, browserTimeZone(), {
     weekday: 'long',
     year: 'numeric',
@@ -76,6 +80,34 @@ function WelcomeSection({ userName, locale }: { userName?: string; locale: Local
     day: 'numeric',
   }).format(new Date())
   const [before, after] = splitMessage(overviewT(locale, 'welcomeBack'), 'name')
+
+  if (audience !== 'member') {
+    // Visitors and guests are not "back": they get the plain welcome; visitors also get the way in.
+    return (
+      <div className="mb-8">
+        <h1 className="text-3xl font-bold text-stone-900 mb-1">{t(locale, 'welcome')}</h1>
+        <p className="text-sm text-stone-600">{currentDate}</p>
+        {audience === 'visitor' && (
+          <div className="mt-4 grid max-w-md grid-cols-2 gap-3">
+            <a
+              href="/signup"
+              data-control="b-home-signup"
+              className="inline-flex h-12 items-center justify-center rounded-xl bg-[#4a5d23] px-3 font-semibold text-white hover:bg-[#3d4d1c]"
+            >
+              {shellT(locale, 'signUp')}
+            </a>
+            <a
+              href="/login"
+              data-control="b-home-signin"
+              className="inline-flex h-12 items-center justify-center rounded-xl border border-stone-300 bg-white px-3 font-semibold text-stone-800 hover:bg-stone-50"
+            >
+              {shellT(locale, 'signIn')}
+            </a>
+          </div>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="mb-8">
@@ -177,8 +209,9 @@ function excerptOf(content: string, max: number): string {
 // ============================================
 // MAIN OVERVIEW PANEL
 // ============================================
-export function OverviewPanel({ userName, onNavigateToPanel }: OverviewPanelProps) {
-  const { user } = useAuth()
+export function OverviewPanel({ userName, canOpenDocuments = false, onNavigateToPanel }: OverviewPanelProps) {
+  const { user, isAnonymous } = useAuth()
+  const audience = !user ? 'visitor' : isAnonymous ? 'guest' : 'member'
   const supabase = createClient()
   const [recentActivity, setRecentActivity] = useState<RecentActivityItemProps[]>([])
   const [loading, setLoading] = useState(true)
@@ -271,9 +304,9 @@ export function OverviewPanel({ userName, onNavigateToPanel }: OverviewPanelProp
 
   return (
     <div lang={locale} dir={dir(locale)} className="h-full flex flex-col overflow-y-auto">
-      <div className="max-w-6xl mx-auto w-full px-4 py-6">
+      <div className="max-w-6xl mx-auto w-full lg:px-4 lg:py-6">
         {/* Welcome Section */}
-        <WelcomeSection userName={userName} locale={locale} />
+        <WelcomeSection userName={userName} locale={locale} audience={audience} />
 
         {/* Quick Actions Grid */}
         <div className="mb-8">
@@ -307,27 +340,33 @@ export function OverviewPanel({ userName, onNavigateToPanel }: OverviewPanelProp
               description={overviewT(locale, 'wizardBody')}
               onClick={() => handleNavigate('wizard')}
             />
-            <QuickActionCard
-              icon={ClipboardList}
-              iconBg="bg-orange-100 text-orange-600"
-              title={overviewT(locale, 'applicationsTitle')}
-              description={overviewT(locale, 'applicationsBody')}
-              onClick={() => handleNavigate('applications')}
-            />
-            <QuickActionCard
-              icon={FolderOpen}
-              iconBg="bg-indigo-100 text-indigo-600"
-              title={overviewT(locale, 'documentsTitle')}
-              description={overviewT(locale, 'documentsBody')}
-              onClick={() => handleNavigate('documents')}
-            />
-            <QuickActionCard
-              icon={FileText}
-              iconBg="bg-teal-100 text-teal-600"
-              title={overviewT(locale, 'applyTitle')}
-              description={overviewT(locale, 'applyBody')}
-              onClick={() => handleNavigate('forms')}
-            />
+            {canOpenDocuments && (
+              <QuickActionCard
+                icon={ClipboardList}
+                iconBg="bg-orange-100 text-orange-600"
+                title={overviewT(locale, 'applicationsTitle')}
+                description={overviewT(locale, 'applicationsBody')}
+                onClick={() => handleNavigate('applications')}
+              />
+            )}
+            {canOpenDocuments && (
+              <QuickActionCard
+                icon={FolderOpen}
+                iconBg="bg-indigo-100 text-indigo-600"
+                title={overviewT(locale, 'documentsTitle')}
+                description={overviewT(locale, 'documentsBody')}
+                onClick={() => handleNavigate('documents')}
+              />
+            )}
+            {canOpenDocuments && (
+              <QuickActionCard
+                icon={FileText}
+                iconBg="bg-teal-100 text-teal-600"
+                title={overviewT(locale, 'applyTitle')}
+                description={overviewT(locale, 'applyBody')}
+                onClick={() => handleNavigate('forms')}
+              />
+            )}
           </div>
         </div>
 

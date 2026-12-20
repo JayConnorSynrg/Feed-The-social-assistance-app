@@ -50,7 +50,7 @@ vi.mock('@/hooks/use-saved-resources', () => ({
     isResourceSaved: () => false,
   }),
 }))
-vi.mock('@/components/layout/feed-shell', () => ({ usePanelContext: () => ({ setActivePanel: (p: string) => h.setActivePanel(p), setPanelParams: vi.fn() }) }))
+vi.mock('@/components/layout/feed-shell', () => ({ usePanelContext: () => ({ setActivePanel: (p: string) => h.setActivePanel(p), setPanelParams: vi.fn(), documentsAccess: 'allowed' }) }))
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => ({ profile: null, user: { id: 'me' } }) }))
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({}) }))
 vi.mock('@/lib/post-rpc', () => ({ createPost: async () => ({ ok: true }) }))

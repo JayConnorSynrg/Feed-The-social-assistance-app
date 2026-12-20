@@ -48,9 +48,9 @@ const LOCALES = Object.keys(messages) as Locale[]
 const strip = markupText
 const NOW = new Date('2026-10-08T16:00:00Z') // a Thursday in New York
 
-function html(language: string, userName?: string) {
+function html(language: string, userName?: string, canOpenDocuments = true) {
   state.language = language
-  return renderToStaticMarkup(h(OverviewPanel, { userName }))
+  return renderToStaticMarkup(h(OverviewPanel, { userName, canOpenDocuments }))
 }
 
 beforeEach(() => {
@@ -97,6 +97,16 @@ describe('Home in the member’s language', () => {
       expect(attrs).not.toMatch(/aria-label=/)
       expect(strip(inner).startsWith(strip(overviewT(locale, titles[i])))).toBe(true)
     })
+  })
+})
+
+describe('Documents shortcuts follow the documents gate', () => {
+  it('a viewer who may not open Documents & Forms gets no Applications / Documents / Apply card', () => {
+    const out = html('en', undefined, false)
+    expect([...out.matchAll(/<button[^>]*>/g)]).toHaveLength(4)
+    for (const key of ['applicationsTitle', 'documentsTitle', 'applyTitle'] as const) {
+      expect(out).not.toContain(overviewT('en', key))
+    }
   })
 })
 

@@ -17,6 +17,7 @@ import { ProgramsPanel } from '@/components/panels/programs-panel'
 // DocumentsPanel (applications) and FeedPanel (events, businesses, petitions) — not top-level panels.
 import { useAuth } from '@/hooks/use-auth'
 import { PanelErrorBoundary } from '@/components/layout/panel-error-boundary'
+import { documentsAccess } from '@/lib/panel-access'
 
 // MapPanel pulls supercluster + react-map-gl into its chunk. Map is not the
 // default panel, so load it on demand to keep those deps out of the initial
@@ -41,15 +42,18 @@ const MapPanel = dynamic(
 type PanelId = Parameters<ReturnType<typeof usePanelContext>['setActivePanel']>[0]
 
 // Dynamic Panel Renderer - renders content based on active panel
-function PanelRenderer() {
+function PanelRenderer({ canOpenDocuments }: { canOpenDocuments: boolean }) {
+  // activePanel is the shell's effective panel: a Documents request the viewer may not open is
+  // already Home here (feed-shell.tsx effectivePanel), so DocumentsPanel never mounts for them.
   const { activePanel, setActivePanel } = usePanelContext()
-  const { user, profile } = useAuth()
+  const { profile } = useAuth()
 
   switch (activePanel) {
     case 'overview':
       return (
         <OverviewPanel
           userName={profile?.full_name || undefined}
+          canOpenDocuments={canOpenDocuments}
           onNavigateToPanel={(panel) => setActivePanel(panel as PanelId)}
         />
       )
@@ -75,7 +79,7 @@ function PanelRenderer() {
     case 'settings':
       return <SettingsPanel />
 
-    // Phase 2 panels (role-restricted)
+    // Documents & Forms: only reached when documentsAccess is 'allowed' (lib/panel-access.ts).
     case 'documents':
       return <DocumentsPanel />
 
@@ -90,6 +94,7 @@ function PanelRenderer() {
       return (
         <OverviewPanel
           userName={profile?.full_name || undefined}
+          canOpenDocuments={canOpenDocuments}
           onNavigateToPanel={(panel) => setActivePanel(panel as PanelId)}
         />
       )
@@ -110,12 +115,23 @@ function LoadingSkeleton() {
 
 // Main Page Component
 export default function HomePage() {
-  const { user, profile, isAuthenticated, isAnonymous, loading, signOut } = useAuth()
+  const { user, profile, isAuthenticated, isAnonymous, loading, profileSettled, signOut } = useAuth()
+  // Derived from auth on every render (the same FeedShell instance serves the loading and loaded
+  // states, so nothing here may be captured once in state).
+  const access = documentsAccess({
+    loading,
+    isAuthenticated,
+    isAnonymous,
+    profileSettled,
+    userRole: profile?.user_role,
+  })
 
   if (loading) {
     return (
       <FeedShell
         isAuthenticated={false}
+        authLoading
+        documentsAccess="pending"
         backgroundImage="/images/wheat-field-bg.jpg"
       >
         <LoadingSkeleton />
@@ -127,12 +143,13 @@ export default function HomePage() {
     <FeedShell
       isAuthenticated={isAuthenticated}
       isAnonymous={isAnonymous}
+      documentsAccess={access}
       userName={profile?.full_name || user?.email?.split('@')[0]}
       onSignOut={signOut}
       backgroundImage="/images/wheat-field-bg.jpg"
     >
       <PanelErrorBoundary>
-        <PanelRenderer />
+        <PanelRenderer canOpenDocuments={access === 'allowed'} />
       </PanelErrorBoundary>
     </FeedShell>
   )
