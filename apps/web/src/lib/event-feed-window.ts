@@ -38,7 +38,7 @@ export type EventFeedStatus =
   | { listed: false; reason: EventFeedReason }
 
 /** event_feed_next: `eo.starts_at <= p_now + interval '32 days'` (the scan cap). */
-const SCAN_CAP_MS = 32 * 24 * 60 * 60 * 1000
+export const SCAN_CAP_MS = 32 * 24 * 60 * 60 * 1000
 const MINUTE_MS = 60_000
 
 /** 'YYYY-MM-DD' minus n days (a calendar-date subtraction, like Postgres `date - integer`). */

@@ -6782,3 +6782,15 @@ and hmn need native-speaker review", or `// TODO: native-speaker review` beside 
 | `lib/i18n-admin-focus.ts` | 2 | yes |
 | `lib/i18n-org-forms.ts` | 203 | yes |
 | `lib/event-recurrence-format.ts` | weekday names and repeat phrases | yes |
+
+## Reworded in older dictionaries
+
+Values in an older dictionary that a later change reworded. They are listed here one by one so the
+new wording reaches a native speaker even though the dictionary itself is not itemised yet.
+
+| Key | Locale | English | Text | Added | Status |
+|---|---|---|---|---|---|
+| `checkinHere` (`lib/i18n-event-forms.ts`) | ht | Check in | Siyen | 2026-12-20 | machine-drafted, needs native review |
+| `checkinHere` (`lib/i18n-event-forms.ts`) | so | Check in | Is diiwaangeli | 2026-12-20 | machine-drafted, needs native review |
+| `checkinHere` (`lib/i18n-event-forms.ts`) | am | Check in | ይመዝገቡ | 2026-12-20 | machine-drafted, needs native review |
+| `checkinHere` (`lib/i18n-event-forms.ts`) | hmn | Check in | Sau npe | 2026-12-20 | machine-drafted, needs native review |

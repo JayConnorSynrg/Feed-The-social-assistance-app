@@ -26,6 +26,7 @@ import { eventFormT } from '@/lib/i18n-event-forms'
 import { formatMessage } from '@/lib/format-message'
 import { checkinErrorKey, eventMemberT, type EventMemberMessages } from '@/lib/i18n-event-member'
 import { communityT } from '@/lib/i18n-community-sections'
+import { cardT } from '@/lib/i18n-feed-card'
 
 /** The check_in answers (supabase check_in RPC); anything else is logged as 'unknown'. */
 const CHECKIN_OUTCOMES = new Set(['early', 'already_early', 'confirmed', 'already_confirmed', 'confirmed_anonymous'])
@@ -110,6 +111,7 @@ export interface EventCheckinStepProps {
   place: string | null
   /** A check-in was recorded: the check_in answer (null = unknown). */
   onDone: (result: string | null) => void
+  /** Closes the step. Every branch (guest, signed out, form, error, success) offers it. */
   onCancel: () => void
 }
 
@@ -160,6 +162,12 @@ export const EventCheckinStep = forwardRef<HTMLParagraphElement, EventCheckinSte
   const secondary =
     'min-h-11 rounded-xl border border-stone-300 bg-white px-4 text-sm font-semibold text-stone-800 hover:bg-stone-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700 focus-visible:ring-offset-2'
 
+  const cancelButton = (
+    <button type="button" data-control="checkin-cancel" onClick={onCancel} className={secondary}>
+      {communityT(locale, 'cancel')}
+    </button>
+  )
+
   if (result) {
     const isAnon = result.kind === 'confirmed_anonymous'
     const isEarly = result.kind === 'early' || result.kind === 'already_early'
@@ -177,6 +185,9 @@ export const EventCheckinStep = forwardRef<HTMLParagraphElement, EventCheckinSte
               ? formatMessage(t('successEarlyBody'), { here: eventFormT(locale, 'checkinHere') })
               : t('successBody')}
         </p>
+        <button type="button" data-control="checkin-close" onClick={onCancel} className={`mt-1 ${secondary}`}>
+          {cardT(locale, 'close')}
+        </button>
       </div>
     )
   }
@@ -193,7 +204,10 @@ export const EventCheckinStep = forwardRef<HTMLParagraphElement, EventCheckinSte
 
       {isAnonymous ? (
         // R8: guests cannot check in — the account path, in the step's place.
-        <CreateAccountPrompt message={t('guestPrompt')} linkLabel={t('createAccount')} />
+        <>
+          <CreateAccountPrompt message={t('guestPrompt')} linkLabel={t('createAccount')} linkClassName="min-h-11" />
+          {cancelButton}
+        </>
       ) : !user ? (
         <div className="flex flex-col gap-3 rounded-lg border border-lime-200 bg-white p-4">
           <p className="text-sm text-stone-700">{communityT(locale, 'signInPrompt')}</p>
@@ -204,6 +218,7 @@ export const EventCheckinStep = forwardRef<HTMLParagraphElement, EventCheckinSte
           >
             {communityT(locale, 'signIn')}
           </Link>
+          {cancelButton}
         </div>
       ) : (
         <>
@@ -216,10 +231,14 @@ export const EventCheckinStep = forwardRef<HTMLParagraphElement, EventCheckinSte
               <button
                 type="button"
                 data-control="hh-minus"
-                onClick={() => setHouseholdSize((s) => Math.max(HOUSEHOLD_MIN, s - 1))}
-                disabled={householdSize <= HOUSEHOLD_MIN}
+                onClick={() => {
+                  // aria-disabled, not disabled: focus stays on the button at the limit.
+                  if (householdSize <= HOUSEHOLD_MIN) return
+                  setHouseholdSize((s) => Math.max(HOUSEHOLD_MIN, s - 1))
+                }}
+                aria-disabled={householdSize <= HOUSEHOLD_MIN || undefined}
                 aria-label={t('householdDecrease')}
-                className="flex h-11 w-11 items-center justify-center rounded-xl border border-stone-300 bg-white text-stone-800 hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-stone-300 bg-white text-stone-800 hover:bg-stone-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700"
               >
                 <Minus className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -229,10 +248,14 @@ export const EventCheckinStep = forwardRef<HTMLParagraphElement, EventCheckinSte
               <button
                 type="button"
                 data-control="hh-plus"
-                onClick={() => setHouseholdSize((s) => Math.min(HOUSEHOLD_MAX, s + 1))}
-                disabled={householdSize >= HOUSEHOLD_MAX}
+                onClick={() => {
+                  // aria-disabled, not disabled: focus stays on the button at the limit.
+                  if (householdSize >= HOUSEHOLD_MAX) return
+                  setHouseholdSize((s) => Math.min(HOUSEHOLD_MAX, s + 1))
+                }}
+                aria-disabled={householdSize >= HOUSEHOLD_MAX || undefined}
                 aria-label={t('householdIncrease')}
-                className="flex h-11 w-11 items-center justify-center rounded-xl border border-stone-300 bg-white text-stone-800 hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-stone-300 bg-white text-stone-800 hover:bg-stone-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -263,9 +286,7 @@ export const EventCheckinStep = forwardRef<HTMLParagraphElement, EventCheckinSte
           )}
 
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" data-control="checkin-cancel" onClick={onCancel} className={secondary}>
-              {communityT(locale, 'cancel')}
-            </button>
+            {cancelButton}
             <button
               type="button"
               data-control="checkin-submit"

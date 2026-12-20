@@ -125,6 +125,8 @@ export function EventCard({
   const checkinButtonRef = useRef<HTMLButtonElement>(null)
   const detailsRef = useRef<HTMLButtonElement>(null)
   const focusStep = useRef(false)
+  // The step was closed from inside it: focus returns to the Check in button once it is back.
+  const focusButton = useRef(false)
   // A check-in whose answer is unknown is reported when the step closes (the caller re-reads, and
   // the confirmation stays on screen until then).
   const unknownResult = useRef(false)
@@ -133,6 +135,10 @@ export function EventCard({
     if (stepOpen && focusStep.current) {
       focusStep.current = false
       stepHeadingRef.current?.focus()
+    }
+    if (!stepOpen && focusButton.current) {
+      focusButton.current = false
+      ;(checkinButtonRef.current ?? articleRef.current)?.focus()
     }
     if (!stepOpen && unknownResult.current) {
       unknownResult.current = false
@@ -179,9 +185,10 @@ export function EventCard({
     if (isTile && !expanded) onExpandedChange?.(true, 'checkin')
   }
   const closeStep = () => {
+    // The check-in button comes back (in the bar or the card): focus returns to it (to the card when
+    // a recorded check-in turned the button into a state pill).
+    focusButton.current = true
     setStepOpen(false)
-    // The check-in button comes back in the bar: focus returns to it.
-    requestAnimationFrame(() => (checkinButtonRef.current ?? articleRef.current)?.focus())
   }
   const toggleTile = (source: TileExpandSource) => {
     if (expanded) setStepOpen(false)
@@ -310,7 +317,8 @@ export function EventCard({
         data-event-id={event.eventId}
         data-occurrence-id={event.occurrenceId}
         className={`bg-white/95 border rounded-2xl shadow-sm flex flex-col focus:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700 ${
-          expanded ? 'ring-2 ring-lime-200 md:col-span-2' : 'border-stone-200'
+          // Open: a lime-700 ring, and a thicker border in Windows forced-colors (shadows are dropped).
+          expanded ? 'ring-2 ring-lime-700 forced-colors:border-[3px] md:col-span-2' : 'border-stone-200'
         }${ring}`}
       >
         <div
@@ -347,7 +355,9 @@ export function EventCard({
           </div>
         </div>
         <TileActionBar>
-          {checkinControl}
+          {/* While the step is open its button's cell stays (empty, inert), so Details does not slide
+              under the finger: a second tap of a double tap lands on nothing. */}
+          {checkinControl ?? (stepOpen ? <span aria-hidden="true" data-testid="checkin-slot" /> : null)}
           <TileDetailsButton
             ref={detailsRef}
             expanded={expanded}
@@ -355,7 +365,7 @@ export function EventCard({
             label={communityT(locale, expanded ? 'hideDetails' : 'details')}
             itemName={event.title}
             onToggle={() => toggleTile('details')}
-            wide={checkinControl === null}
+            wide={checkinControl === null && !stepOpen}
           />
         </TileActionBar>
         <div id={regionId} hidden={!expanded} className="flex flex-col gap-3 border-t border-stone-200 px-4 py-3 empty:hidden">

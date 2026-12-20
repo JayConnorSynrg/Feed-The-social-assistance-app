@@ -44,7 +44,7 @@ import { communityT } from '@/lib/i18n-community-sections'
 import { formatMessage } from '@/lib/format-message'
 import { EVENT_TYPES, eventTypeLabel } from '@/lib/i18n-event-forms'
 import { browserTimeZone, formatCalendarDate, isKnownTimeZone, venueDateKey } from '@/lib/event-time'
-import { buildCalendarDays, daysBetween, loadCalendarOccurrences, stripDays, type CalendarDay } from '@/lib/event-calendar'
+import { buildCalendarDays, CALENDAR_ROW_LIMIT, daysBetween, loadCalendarOccurrences, stripDays, type CalendarDay } from '@/lib/event-calendar'
 import { emptyCheckinState, loadCheckinState } from '@/lib/event-checkin-state'
 import { dayOffsetBucket, sectionSearchAttrs } from '@/lib/community-section-log'
 import { logger } from '@/lib/logger'
@@ -316,6 +316,13 @@ export function EventsTabView({
 
   return (
     <section ref={listRef} lang={locale} dir={dir(locale)} aria-labelledby="events-tab-title" className="flex flex-col">
+      {/* The heading sits above the tablist, so both tabs (Search and Calendar) are under it. */}
+      <div className="flex items-center gap-2 pb-3">
+        <Calendar className="w-5 h-5 text-lime-700 flex-shrink-0" aria-hidden="true" />
+        <h2 id="events-tab-title" ref={titleRef} tabIndex={-1} className="text-lg font-bold text-stone-900 rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700 focus-visible:ring-offset-2">
+          {eventMemberT(locale, 'eventsTabTitle')}
+        </h2>
+      </div>
       <SectionTabs
         tabs={[
           { id: 'search', label: communityT(locale, 'tabSearch'), icon: <Search className="h-4 w-4" aria-hidden="true" /> },
@@ -358,13 +365,6 @@ export function EventsTabView({
             />
           )}
         </SectionSearch>
-
-        <div className="flex items-center gap-2">
-          <Calendar className="w-5 h-5 text-lime-700 flex-shrink-0" aria-hidden="true" />
-          <h2 id="events-tab-title" ref={titleRef} tabIndex={-1} className="text-lg font-bold text-stone-900 rounded focus:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700 focus-visible:ring-offset-2">
-            {eventMemberT(locale, 'eventsTabTitle')}
-          </h2>
-        </div>
 
         {countText && (
           <p aria-hidden="true" className="text-sm text-stone-700" data-testid="events-count-visible">
@@ -488,7 +488,9 @@ function EventsCalendar({
               aria-current={day === calendar.today ? 'date' : undefined}
               onClick={() => onChooseDay(day)}
               className={`flex h-14 w-12 flex-col items-center justify-center rounded-xl text-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700 ${
-                chosenDay === day ? 'bg-[#4a5d23] text-white' : 'text-stone-800 hover:bg-stone-100'
+                chosenDay === day
+                  ? 'bg-[#4a5d23] text-white forced-colors:border-2 forced-colors:underline forced-colors:decoration-2'
+                  : 'text-stone-800 hover:bg-stone-100'
               }`}
             >
               <span className="text-xs">{formatCalendarDate(day, locale, { weekday: 'short' })}</span>
@@ -700,7 +702,13 @@ export function EventsPanel({ onEventChanged }: {
       setCalendar({ status: 'loading' })
       const nowMs = Date.now()
       try {
-        const rows = await loadCalendarOccurrences(supabase, items.map((i) => i.eventId), nowMs, QUERY_TIMEOUT_MS)
+        // at_cap: the read returned its row limit, so later dates may be missing from the calendar.
+        const attrs = { limit: CALENDAR_ROW_LIMIT, at_cap: false }
+        const rows = await withMetric('events.calendar.load', attrs, async () => {
+          const r = await loadCalendarOccurrences(supabase, items.map((i) => i.eventId), nowMs, QUERY_TIMEOUT_MS)
+          attrs.at_cap = r.length >= CALENDAR_ROW_LIMIT
+          return r
+        })
         if (calendarFor.current !== items) return
         const days = buildCalendarDays(items, rows, nowMs)
         const shownIds = new Set(items.map((i) => i.occurrenceId))

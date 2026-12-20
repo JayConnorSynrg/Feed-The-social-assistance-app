@@ -265,6 +265,8 @@ export const EVENT_REGISTRY: Readonly<Record<string, readonly string[]>> = {
   // (server-side search is then needed); the check-in step's submit carries its window state and
   // outcome; the Calendar's day pick carries only how far ahead the day is.
   'events.calendar.day': ['offset_bucket'],
+  'events.calendar.load.complete': ['at_cap', 'limit'],
+  'events.calendar.load.error': ['at_cap', 'limit'],
   'events.calendar.load_failed': ['code'],
   'events.checkin.submit.complete': ['error_class', 'outcome', 'state'],
   'events.checkin.submit.error': ['error_class', 'outcome', 'state'],

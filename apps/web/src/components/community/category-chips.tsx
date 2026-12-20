@@ -73,8 +73,8 @@ export function CategoryChips({
               tabIndex={checked ? 0 : -1}
               data-control="cat-chip"
               onClick={() => onChange(o.value)}
-              className={`min-h-9 rounded-full border px-3.5 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700 focus-visible:ring-offset-2 ${
-                checked ? 'border-[#4a5d23] bg-[#4a5d23] text-white' : 'border-stone-300 bg-white text-stone-800 hover:bg-stone-50'
+              className={`min-h-11 rounded-full border px-3.5 text-sm font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700 focus-visible:ring-offset-2 ${
+                checked ? 'border-[#4a5d23] bg-[#4a5d23] text-white forced-colors:border-[3px] forced-colors:underline forced-colors:decoration-2' : 'border-stone-300 bg-white text-stone-800 hover:bg-stone-50'
               }`}
             >
               {o.label}

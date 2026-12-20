@@ -10,12 +10,13 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@feed/database'
-import { dateListed } from './event-feed-window'
+import { dateListed, SCAN_CAP_MS } from './event-feed-window'
 import { isKnownTimeZone, venueDateKey } from './event-time'
 import type { EventCardItem } from '@/components/feed/post-model'
 
-/** 32 days: event_feed_next's scan cap (no later date can be listed now). */
-const SCAN_CAP_MS = 32 * 24 * 60 * 60 * 1000
+/** The calendar read's row limit (PostgREST's max_rows): a read that returns this many rows may
+ *  be missing dates, and the load logs at_cap. */
+export const CALENDAR_ROW_LIMIT = 1000
 
 export const CALENDAR_OCCURRENCE_SELECT =
   'id, event_id, starts_at, ends_at, status, cancel_reason, source, notes, capacity, event:assistance_events(time_zone, announce_days_before)'
@@ -112,6 +113,7 @@ export async function loadCalendarOccurrences(
     .gte('ends_at', new Date(nowMs).toISOString())
     .lte('starts_at', new Date(nowMs + SCAN_CAP_MS).toISOString())
     .order('starts_at', { ascending: true })
+    .limit(CALENDAR_ROW_LIMIT)
     .abortSignal(AbortSignal.timeout(timeoutMs))
   if (error) throw error
   return (data ?? []) as unknown as CalendarOccurrenceRow[]

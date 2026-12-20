@@ -142,3 +142,65 @@ describe('inline check-in on the Events tile', () => {
     expect(details.getAttribute('aria-expanded')).toBe('false')
   })
 })
+
+// The feed digest's card: the step is the card's only expansion, so the step itself must close in
+// every branch, focus must come back to Check in, and an unknown answer must reach the feed (which
+// re-reads) exactly once when the step closes.
+describe('inline check-in on the feed card', () => {
+  const renderFeed = () =>
+    act(() =>
+      root.render(
+        el(EventCard, {
+          event: item, locale: 'en', surface: 'feed', myStatus: 'none', anonymousClaimed: false,
+          now: START + 10 * 60_000, viewerTz: 'America/New_York',
+          onCheckedIn: (id: string, r: string | null) => reported.push([id, r]),
+        }),
+      ),
+    )
+
+  it('a guest closes the step and focus returns to Check in', () => {
+    h.auth = { user: { id: 'g1' }, isAnonymous: true }
+    renderFeed()
+    act(() => q('[data-control="checkin"]')!.click())
+    expect(q('[data-testid="create-account-prompt"]')).not.toBeNull()
+    act(() => q('[data-control="checkin-cancel"]')!.click())
+    expect(q('[data-testid="checkin-step"]')).toBeNull()
+    expect(document.activeElement).toBe(q('[data-control="checkin"]'))
+  })
+
+  it('a signed-out visitor closes the step and focus returns to Check in', () => {
+    h.auth = { user: null, isAnonymous: false }
+    renderFeed()
+    act(() => q('[data-control="checkin"]')!.click())
+    expect(q('[data-control="checkin-signin"]')).not.toBeNull()
+    act(() => q('[data-control="checkin-cancel"]')!.click())
+    expect(document.activeElement).toBe(q('[data-control="checkin"]'))
+  })
+
+  it('an unknown answer is reported once, when the step closes', async () => {
+    renderFeed()
+    act(() => q('[data-control="checkin"]')!.click())
+    act(() => q('[data-control="checkin-submit"]')!.click())
+    await act(async () => {
+      h.resolve!({ data: null, error: null })
+    })
+    expect(q('[data-testid="checkin-done"]')).not.toBeNull()
+    expect(reported).toEqual([])
+    act(() => q('[data-control="checkin-close"]')!.click())
+    expect(q('[data-testid="checkin-done"]')).toBeNull()
+    renderFeed()
+    expect(reported).toEqual([['occ-1', null]])
+    expect(document.activeElement).toBe(q('[data-control="checkin"]'))
+  })
+
+  it('household − at 1 keeps focus on the button and the size at 1', () => {
+    renderFeed()
+    act(() => q('[data-control="checkin"]')!.click())
+    const minus = q('[data-control="hh-minus"]')!
+    minus.focus()
+    act(() => minus.click())
+    expect(minus.getAttribute('aria-disabled')).toBe('true')
+    expect(document.activeElement).toBe(minus)
+    expect(q('output')!.textContent).toBe('1')
+  })
+})

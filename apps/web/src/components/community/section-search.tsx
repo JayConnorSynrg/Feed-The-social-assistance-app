@@ -47,13 +47,10 @@ export function SectionSearch({
           onChange={(e) => onChange(e.target.value)}
           onFocus={onFocus}
           onKeyDown={(e) => {
-            // Filtering is live; Enter only closes the phone keyboard.
-            if (e.key === 'Enter') {
-              e.preventDefault()
-              e.currentTarget.blur()
-            }
+            // Filtering is live; Enter does nothing more (focus stays in the field, never the body).
+            if (e.key === 'Enter') e.preventDefault()
           }}
-          className="min-h-11 w-full rounded-xl border border-stone-300 bg-white ps-9 pe-3 text-base text-stone-900 placeholder:text-stone-500 focus:border-lime-600 focus:outline-hidden focus:ring-2 focus:ring-lime-200"
+          className="min-h-11 w-full rounded-xl border border-stone-300 bg-white ps-9 pe-3 text-base text-stone-900 placeholder:text-stone-500 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-lime-700"
         />
       </div>
       {children}

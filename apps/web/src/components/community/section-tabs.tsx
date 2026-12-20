@@ -82,7 +82,8 @@ export function SectionTabs<T extends string>({
             onClick={() => onSelect(tab.id)}
             className={`flex min-h-11 items-center justify-center gap-2 px-3 text-sm font-semibold transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-lime-700 ${
               // The underline is an inset shadow: globals.css sets every border colour unlayered.
-              isSelected ? 'text-[#4a5d23] shadow-[inset_0_-2px_0_0_#4a5d23]' : 'text-stone-700 hover:text-stone-900'
+              // Forced colors drop shadows, so the selected tab is underlined there instead.
+              isSelected ? 'text-[#4a5d23] shadow-[inset_0_-2px_0_0_#4a5d23] forced-colors:underline forced-colors:decoration-2 forced-colors:underline-offset-4' : 'text-stone-700 hover:text-stone-900'
             }`}
           >
             {tab.icon}

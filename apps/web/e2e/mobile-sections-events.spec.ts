@@ -172,6 +172,34 @@ for (const viewport of PHONES) {
   })
 }
 
+test.describe('events section 390x844 double tap (touch)', () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })
+
+  test('D4 double-tapping Check in opens the step and sends nothing; nothing actionable lands under the second tap', async ({ page }) => {
+    const hits = await mockCheckin(page)
+    const panel = await openEvents(page, true)
+    const checkin = panel.locator('[data-events-panel="search"] [data-control="checkin"]').first()
+    test.skip((await checkin.count()) === 0, 'no event offers Check in right now')
+    await checkin.scrollIntoViewIfNeeded()
+    const box = (await checkin.boundingBox())!
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    await page.touchscreen.tap(x, y)
+    await page.touchscreen.tap(x, y)
+    const step = panel.getByTestId('checkin-step')
+    await expect(step).toBeVisible()
+    // What sits under the tapped point once the step is open: never a submit, a link or a control
+    // that closes the step.
+    const under = await page.evaluate(([px, py]) => {
+      const el = document.elementFromPoint(px, py)?.closest('[data-control], a, button')
+      return el ? (el as HTMLElement).dataset.control ?? el.tagName : null
+    }, [x, y])
+    expect(['checkin-submit', 'checkin-signin', 'checkin-cancel', 'tile-details', 'A']).not.toContain(under)
+    await expect(page).not.toHaveURL(/\/login/)
+    expect(hits, 'no check_in request').toEqual([])
+  })
+})
+
 test.describe('events section 1280x800', () => {
   test.use({ viewport: { width: 1280, height: 800 } })
 

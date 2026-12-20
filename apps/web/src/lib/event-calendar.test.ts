@@ -71,7 +71,7 @@ describe('loadCalendarOccurrences', () => {
   it('one read for every event (event_id in …), not ended, inside the 32-day scan', async () => {
     const calls: Array<[string, unknown[]]> = []
     const chain: Record<string, unknown> = {}
-    for (const m of ['select', 'in', 'gte', 'lte', 'order', 'abortSignal']) {
+    for (const m of ['select', 'in', 'gte', 'lte', 'order', 'limit', 'abortSignal']) {
       chain[m] = (...args: unknown[]) => {
         calls.push([m, args])
         return chain
@@ -85,6 +85,7 @@ describe('loadCalendarOccurrences', () => {
     expect(calls.find(([m]) => m === 'in')![1]).toEqual(['event_id', ['a', 'b']])
     expect(calls.find(([m]) => m === 'gte')![1]).toEqual(['ends_at', new Date(NOW).toISOString()])
     expect(calls.find(([m]) => m === 'lte')![1]).toEqual(['starts_at', new Date(NOW + 32 * 86_400_000).toISOString()])
+    expect(calls.find(([m]) => m === 'limit')![1]).toEqual([1000])
     expect(String(calls.find(([m]) => m === 'select')![1][0])).toMatch(/cancel_reason.*announce_days_before/)
   })
 })

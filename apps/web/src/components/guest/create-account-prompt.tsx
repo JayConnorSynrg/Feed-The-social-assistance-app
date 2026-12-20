@@ -9,6 +9,8 @@ interface CreateAccountPromptProps {
   message?: string
   /** Optional translated label for the sign-up link. Defaults to the English label. */
   linkLabel?: string
+  /** Optional extra classes for the link (e.g. a 44px touch target). */
+  linkClassName?: string
 }
 
 /**
@@ -16,7 +18,7 @@ interface CreateAccountPromptProps {
  * Modelled after chat-panel's SignInPrompt but for guest sessions that
  * already have a Supabase user object — they just need a real account.
  */
-export function CreateAccountPrompt({ message, linkLabel = 'Create free account' }: CreateAccountPromptProps) {
+export function CreateAccountPrompt({ message, linkLabel = 'Create free account', linkClassName }: CreateAccountPromptProps) {
   const defaultMessage = "Create a free account to save your information and use this feature"
   return (
     <div
@@ -29,7 +31,7 @@ export function CreateAccountPrompt({ message, linkLabel = 'Create free account'
       </p>
       <Button
         asChild
-        className="bg-lime-700 hover:bg-lime-800 text-white font-medium"
+        className={`bg-lime-700 hover:bg-lime-800 text-white font-medium${linkClassName ? ` ${linkClassName}` : ''}`}
         size="sm"
       >
         <Link href="/signup" data-testid="create-account-prompt-link">
