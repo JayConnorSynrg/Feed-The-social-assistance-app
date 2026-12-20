@@ -10,7 +10,7 @@ Fixed inputs these variants fit: shell B (top bar + ☰ drawer, 256px side nav f
 
 | round | date | commit | variants | owner choice |
 |---|---|---|---|---|
-| 1 | 2026-12-19 | {{SHA}} | A one list template + section switcher · B section-specific cards + filter sheet · C agenda-first events + expanding directory | pending |
+| 1 | 2026-12-19 | 098ee21 | A one list template + section switcher · B section-specific cards + filter sheet · C agenda-first events + expanding directory | pending |
 
 ## 2. Evidence
 
