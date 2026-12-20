@@ -32,7 +32,7 @@ beforeEach(() => {
   host = document.createElement('div')
   document.body.appendChild(host)
   root = createRoot(host)
-  act(() => root.render(el(InlineComposer, { onCreated: () => {}, resourceOptions: [{ id: 'r1', name: 'Pantry' }], onSafetyAlertClick: onSafety, locale: 'en' })))
+  act(() => root.render(el(InlineComposer, { onCreated: () => {}, resourceOptions: [{ id: 'r1', name: 'Pantry' }], onSafetyAlertClick: onSafety, locale: 'en', onAnnounce: () => {} })))
 })
 afterEach(() => {
   act(() => root.unmount())

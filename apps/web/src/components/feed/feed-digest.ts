@@ -9,7 +9,8 @@
 // exactly. The groups are derived from the feed rows on every render, so a realtime insert, update
 // or delete changes the rows of the one group it belongs to and no other.
 
-import { assertNever, type FeedItem, type PostType } from './post-model'
+import { checkLocalTime } from '@/lib/event-time'
+import { assertNever, memberEventWhen, type FeedItem, type PostType } from './post-model'
 
 export const DIGEST_GROUPS = ['asking', 'offers', 'coming_up', 'have_your_say', 'updates'] as const
 export type DigestGroup = (typeof DIGEST_GROUPS)[number]
@@ -34,17 +35,46 @@ export function digestGroupForPostType(postType: PostType, eventAhead: boolean):
   }
 }
 
-/** An event is ahead until it ends (or, with no end time, until it starts). */
-function isAhead(startsAt: string, endsAt: string | null | undefined, now: number): boolean {
-  const t = Date.parse(endsAt || startsAt)
-  return Number.isNaN(t) ? true : t >= now
+/**
+ * The instant (ms) an event row leaves Coming up, or null when it has no readable time (it stays).
+ * The rule, for every viewer in every zone:
+ *  - a member event's times are wall clock AT THE VENUE ("2026-11-05T14:00" in its time_zone); they
+ *    become instants through memberEventWhen + checkLocalTime, the same conversion its card shows;
+ *  - it leaves at its end; with no end (or an end not after the start) it leaves at its start;
+ *  - a legacy member event with no time_zone has no venue zone to read, so its wall clock is read in
+ *    the viewer's zone (the card shows it "as entered", labelled local time);
+ *  - a community event (ranked feed) carries real instants (timestamptz).
+ */
+export function digestBoundaryOf(item: FeedItem): number | null {
+  let iso: string
+  if (item.kind === 'event') {
+    iso = item.event.endsAt || item.event.startsAt
+  } else {
+    const meta = item.post.eventMeta
+    if (item.post.postType !== 'event_post' || !meta) return null
+    const when = memberEventWhen(meta, checkLocalTime)
+    iso = when.kind === 'zoned' ? (when.endIso ?? when.startIso) : (when.end ?? when.start)
+  }
+  const t = Date.parse(iso)
+  return Number.isNaN(t) ? null : t
 }
 
-/** The group of one feed row. Community events (from the ranked feed) are always Coming up while ahead. */
+/** The group of one feed row at `now`: an event is Coming up strictly before its boundary instant. */
 export function digestGroupOf(item: FeedItem, now: number): DigestGroup {
-  if (item.kind === 'event') return isAhead(item.event.startsAt, item.event.endsAt, now) ? 'coming_up' : 'updates'
-  const meta = item.post.eventMeta
-  return digestGroupForPostType(item.post.postType, meta ? isAhead(meta.startsAt, meta.endsAt, now) : true)
+  const boundary = digestBoundaryOf(item)
+  const ahead = boundary == null || now < boundary
+  if (item.kind === 'event') return ahead ? 'coming_up' : 'updates'
+  return digestGroupForPostType(item.post.postType, ahead)
+}
+
+/** The next instant after `now` at which some row changes group (for one timer), or null. */
+export function nextDigestBoundary(items: readonly FeedItem[], now: number): number | null {
+  let next: number | null = null
+  for (const item of items) {
+    const b = digestBoundaryOf(item)
+    if (b != null && b > now && (next == null || b < next)) next = b
+  }
+  return next
 }
 
 export interface DigestSection {

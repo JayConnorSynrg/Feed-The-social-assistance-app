@@ -250,7 +250,8 @@ function NavList({
                 type="button"
                 data-control={`b-${surface}-${panel}`}
                 data-testid={surface === 'side' ? `sidebar-${panel}` : undefined}
-                aria-current={isActive ? 'page' : undefined}
+                // Community's own entry is never "current": the section entry under it (always one) is.
+                aria-current={isActive && panel !== 'feed' ? 'page' : undefined}
                 onClick={() => onNavigate(panel)}
                 className={`flex min-h-12 w-full items-center gap-3 rounded-xl px-3 py-2 text-start text-sm ${
                   isActive ? 'bg-lime-100 font-semibold text-[#3d4d1c]' : 'text-stone-800 hover:bg-stone-100'

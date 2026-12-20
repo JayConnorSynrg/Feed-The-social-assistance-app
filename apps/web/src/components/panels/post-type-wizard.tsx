@@ -12,17 +12,16 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { usePostImagePicker, PostImagePickerField } from '@/components/feed/post-image-picker'
 import { QUERY_TIMEOUT_MS } from '@/lib/vault'
 import { logger, logEvent } from '@/lib/logger'
 import { widthBucket } from '@/lib/panel-access'
+import { readPrefersReducedMotion } from '@/lib/accessibility-prefs'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import {
   X,
-  Megaphone,
   HandHelping,
   Gift,
   BookMarked,
@@ -51,9 +50,11 @@ export interface InlineComposerProps {
   resourceOptions: Array<{ id: string; name: string }>
   onSafetyAlertClick: () => void
   locale: Locale
+  /** Say a created post in the feed's polite card-notice region (CreatePostCard's onAnnounce). */
+  onAnnounce: (text: string) => void
 }
 
-type PostTypeKey = 'general' | 'seeker_request' | 'source_offer' | 'resource' | 'poll' | 'event' | 'safety' | 'petition'
+type PostTypeKey = 'seeker_request' | 'source_offer' | 'resource' | 'poll' | 'event' | 'safety' | 'petition'
 
 // ---------------------------------------------------------------------------
 // Type cards
@@ -67,7 +68,6 @@ interface TypeCard {
 }
 
 const TYPE_CARDS: TypeCard[] = [
-  { key: 'general', label: 'typeGeneral', icon: Megaphone },
   { key: 'seeker_request', label: 'typeRequest', icon: HandHelping },
   { key: 'source_offer', label: 'typeOffer', icon: Gift },
   { key: 'resource', label: 'typeResource', icon: BookMarked },
@@ -84,7 +84,6 @@ const TYPE_TITLE: Record<PostTypeKey, keyof ComposerMessages> = Object.fromEntri
 
 /** The post_type each structured form creates ('resource' = a plain post linked to a saved resource). */
 const POST_TYPE_OF: Record<Exclude<PostTypeKey, 'safety' | 'petition'>, Exclude<PostType, 'petition' | 'resource_post'>> = {
-  general: 'feed',
   seeker_request: 'seeker_request',
   source_offer: 'source_offer',
   resource: 'feed',
@@ -93,7 +92,6 @@ const POST_TYPE_OF: Record<Exclude<PostTypeKey, 'safety' | 'petition'>, Exclude<
 }
 
 const SUBMIT_LABEL: Record<Exclude<PostTypeKey, 'safety' | 'petition'>, keyof ComposerMessages> = {
-  general: 'submitUpdate',
   seeker_request: 'submitRequest',
   source_offer: 'submitOffer',
   resource: 'submitResource',
@@ -104,7 +102,7 @@ const SUBMIT_LABEL: Record<Exclude<PostTypeKey, 'safety' | 'petition'>, keyof Co
 const ERROR_BOX = 'rounded-md border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900'
 
 // ---------------------------------------------------------------------------
-// Structured post form (general / request / offer / resource / poll / event)
+// Structured post form (request / offer / resource / poll / event)
 // ---------------------------------------------------------------------------
 
 /** One post type's form (exported for its behaviour tests). */
@@ -113,12 +111,14 @@ export function StructuredForm({
   locale,
   resourceOptions,
   onCreated,
+  onAnnounce,
   onDone,
 }: {
   kind: Exclude<PostTypeKey, 'safety' | 'petition'>
   locale: Locale
   resourceOptions: InlineComposerProps['resourceOptions']
   onCreated: (postId: string) => void
+  onAnnounce: (text: string) => void
   onDone: () => void
 }) {
   const postType = POST_TYPE_OF[kind]
@@ -130,14 +130,12 @@ export function StructuredForm({
   const [submitting, setSubmitting] = useState(false)
   // Synchronous single-flight: a double tap creates one post.
   const gate = useRef(createSingleFlight())
-  const picker = usePostImagePicker()
-  const withImage: PostDraft = kind === 'general' ? { ...draft, imageUrl: picker.imageUrl } : draft
 
   const resourceName = resourceOptions.find((r) => r.id === resourceId)?.name ?? ''
   // A shared resource with no note reads as the resource's name.
-  const submitDraft: PostDraft = kind === 'resource' && !draft.content.trim() ? { ...withImage, content: resourceName } : withImage
+  const submitDraft: PostDraft = kind === 'resource' && !draft.content.trim() ? { ...draft, content: resourceName } : draft
   const needsResource = kind === 'resource' && !resourceId
-  const canSubmit = !submitting && !picker.imageUploading && !needsResource && submitDraft.content.trim().length > 0
+  const canSubmit = !submitting && !needsResource && submitDraft.content.trim().length > 0
 
   const handleSubmit = async (e: React.FormEvent) => {
       e.preventDefault()
@@ -164,8 +162,8 @@ export function StructuredForm({
             setError(failureText(locale, res.failure))
             return
           }
-          picker.resetAfterPost()
           onCreated(res.value)
+          onAnnounce(composerT(locale, 'postCreated'))
           onDone()
         } finally {
           setSubmitting(false)
@@ -201,25 +199,12 @@ export function StructuredForm({
       )}
       <PostFormFields
         postType={kind === 'resource' ? 'resource_post' : postType}
-        draft={withImage}
-        onChange={(next) => setDraft({ ...next, imageUrl: null })}
+        draft={draft}
+        onChange={setDraft}
         mode="create"
         locale={locale}
         idPrefix={`wizard-${kind}`}
         errors={errors}
-        photoSlot={
-          kind === 'general' ? (
-            <PostImagePickerField
-              previewUrl={picker.previewUrl}
-              imageUploading={picker.imageUploading}
-              imageError={picker.imageError}
-              fileInputRef={picker.fileInputRef}
-              onFileSelect={picker.handleFileSelect}
-              onClear={picker.clearImage}
-              locale={locale}
-            />
-          ) : undefined
-        }
       />
       {kind === 'source_offer' && resourceOptions.length > 0 && (
         <div>
@@ -258,6 +243,12 @@ function PetitionDraftForm({ locale, onDone }: { locale: Locale; onDone: () => v
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const gate = useRef(createSingleFlight())
+  const doneRef = useRef<HTMLParagraphElement>(null)
+
+  // Submitted: the form is replaced by the success message, so focus moves to it (and it is said).
+  useEffect(() => {
+    if (submitted) doneRef.current?.focus()
+  }, [submitted])
 
   const isValid = title.trim().length >= 3 && description.trim().length >= 10 && summary.trim().length >= 3
 
@@ -296,7 +287,7 @@ function PetitionDraftForm({ locale, onDone }: { locale: Locale; onDone: () => v
     return (
       <div className="flex flex-col items-center justify-center gap-4 py-8 text-center">
         <ScrollText className="h-10 w-10 text-[#4a5d23]" aria-hidden="true" />
-        <p role="status" className="text-sm text-stone-800">
+        <p ref={doneRef} tabIndex={-1} role="status" data-testid="petition-submitted" className="rounded text-sm text-stone-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[#4a5d23]">
           {composerT(locale, 'petitionSubmitted')}
         </p>
         <Button type="button" variant="outline" onClick={onDone}>
@@ -346,7 +337,7 @@ function PetitionDraftForm({ locale, onDone }: { locale: Locale; onDone: () => v
 // scrolls sideways inside itself, never the page.
 // ---------------------------------------------------------------------------
 
-export function InlineComposer({ onCreated, resourceOptions, onSafetyAlertClick, locale }: InlineComposerProps) {
+export function InlineComposer({ onCreated, resourceOptions, onSafetyAlertClick, locale, onAnnounce }: InlineComposerProps) {
   const [selected, setSelected] = useState<Exclude<PostTypeKey, 'safety'> | null>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const chipRefs = useRef(new Map<PostTypeKey, HTMLButtonElement>())
@@ -355,8 +346,8 @@ export function InlineComposer({ onCreated, resourceOptions, onSafetyAlertClick,
   useEffect(() => {
     const panel = panelRef.current
     if (!selected || !panel) return
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    panel.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' })
+    // FEED's own Reduce motion setting or the system's (lib/accessibility-prefs.ts).
+    panel.scrollIntoView({ block: 'nearest', behavior: readPrefersReducedMotion() ? 'auto' : 'smooth' })
     panel.querySelector<HTMLElement>('form input, form textarea, form select')?.focus({ preventScroll: true })
   }, [selected])
 
@@ -386,19 +377,24 @@ export function InlineComposer({ onCreated, resourceOptions, onSafetyAlertClick,
   }
 
   const choose = (key: PostTypeKey) => {
+    // Tapping the open chip closes its form: that is not an open, so it logs nothing.
+    if (key === selected) {
+      setSelected(null)
+      return
+    }
     logEvent('feed.composer.open', { post_type: key, width_bucket: widthBucket(window.innerWidth) })
     if (key === 'safety') {
       setSelected(null)
       onSafetyAlertClick()
       return
     }
-    setSelected((cur) => (cur === key ? null : key))
+    setSelected(key)
   }
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
       <div role="group" aria-label={composerT(locale, 'wizardTitle')} className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-        {TYPE_CARDS.filter((c) => c.key !== 'general').map((card) => {
+        {TYPE_CARDS.map((card) => {
           const Icon = card.icon
           const isAmber = card.variant === 'amber'
           const on = selected === card.key
@@ -462,7 +458,7 @@ export function InlineComposer({ onCreated, resourceOptions, onSafetyAlertClick,
           {selected === 'petition' ? (
             <PetitionDraftForm locale={locale} onDone={collapse} />
           ) : (
-            <StructuredForm key={selected} kind={selected} locale={locale} resourceOptions={resourceOptions} onCreated={onCreated} onDone={collapse} />
+            <StructuredForm key={selected} kind={selected} locale={locale} resourceOptions={resourceOptions} onCreated={onCreated} onAnnounce={onAnnounce} onDone={collapse} />
           )}
         </div>
       )}

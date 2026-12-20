@@ -314,7 +314,7 @@ describe('language marking: English-only pieces say so; translated pieces do not
 
   it('the photo picker is translated: no form that uses it wraps it in an English mark (post-image-picker.i18n.test.ts)', () => {
     const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, rel), 'utf8')
-    for (const rel of ['../panels/feed-panel.tsx', '../panels/post-type-wizard.tsx', './post-edit-dialog.tsx']) {
+    for (const rel of ['../panels/feed-panel.tsx', './post-edit-dialog.tsx']) {
       const src = read(rel)
       expect([rel, src.match(/<PostImagePickerField/g)?.length ?? 0]).toEqual([rel, 1])
       expect([rel, src.match(/data-english-only="photo-picker"/g)?.length ?? 0]).toEqual([rel, 0])

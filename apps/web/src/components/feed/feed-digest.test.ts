@@ -4,9 +4,9 @@
 // The today digest (variant C): every post_type lands in exactly one group, the feed's order holds
 // inside each group, and a realtime insert / update / delete changes only the group it belongs to.
 
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, afterEach } from 'vitest'
 import { POST_TYPE_VALUES, type FeedItem, type Post, type PostType, type EventFeedItem } from './post-model'
-import { DIGEST_GROUPS, digestGroupForPostType, digestGroupOf, groupFeedItems, type DigestGroup } from './feed-digest'
+import { DIGEST_GROUPS, digestBoundaryOf, digestGroupForPostType, digestGroupOf, groupFeedItems, nextDigestBoundary, type DigestGroup } from './feed-digest'
 
 const NOW = Date.parse('2026-12-19T12:00:00Z')
 const LATER = '2026-12-20T12:00:00Z'
@@ -99,3 +99,62 @@ describe('digest grouping (variant C)', () => {
     expect(deleted.map((g) => ids(g.items))).toEqual([['a1'], ['o1']])
   })
 })
+
+/** A member event exactly as production stores it: venue wall clock + the venue's zone. */
+function venueEvent(id: string, meta: { starts_at: string; ends_at?: string; time_zone?: string }): FeedItem {
+  const item = post(id, 'event_post', meta.starts_at)
+  if (item.kind !== 'post') throw new Error('post')
+  item.post.eventMeta = { startsAt: meta.starts_at, endsAt: meta.ends_at ?? null, location: null, isOnline: false, timeZone: meta.time_zone ?? null }
+  return item
+}
+
+describe('Coming up ends at the venue instant, whatever the viewer\'s zone', () => {
+  // Production shape (posts.metadata): ends_at "2026-11-05T14:00", time_zone "America/New_York" (EST,
+  // UTC-5) -> the event ends at 19:00Z for everyone.
+  const row = venueEvent('ny', { starts_at: '2026-11-05T12:00', ends_at: '2026-11-05T14:00', time_zone: 'America/New_York' })
+  const END = Date.parse('2026-11-05T19:00:00Z')
+  const savedTz = process.env.TZ
+  afterEach(() => {
+    process.env.TZ = savedTz
+  })
+
+  it.each([
+    ['Europe/Berlin', -60],
+    ['America/Los_Angeles', 480],
+    ['Asia/Tokyo', -540],
+    ['UTC', 0],
+  ])('viewer in %s: moves to Updates at 19:00Z, not before', (tz, offset) => {
+    process.env.TZ = tz
+    // The viewer's zone is really in force (a naive Date.parse of the wall clock would follow it).
+    expect(new Date(END).getTimezoneOffset()).toBe(offset)
+    expect(digestBoundaryOf(row)).toBe(END)
+    expect(digestGroupOf(row, END - 1)).toBe('coming_up')
+    expect(digestGroupOf(row, END)).toBe('updates')
+  })
+
+  it('no end time: it stays in Coming up until its start at the venue', () => {
+    const noEnd = venueEvent('ne', { starts_at: '2026-11-05T12:00', time_zone: 'America/New_York' })
+    const START = Date.parse('2026-11-05T17:00:00Z')
+    process.env.TZ = 'Europe/Berlin'
+    expect(digestGroupOf(noEnd, START - 1)).toBe('coming_up')
+    expect(digestGroupOf(noEnd, START)).toBe('updates')
+    // An end that is not after the start is no end (the card ignores it too).
+    const badEnd = venueEvent('be', { starts_at: '2026-11-05T12:00', ends_at: '2026-11-05T11:00', time_zone: 'America/New_York' })
+    expect(digestBoundaryOf(badEnd)).toBe(START)
+  })
+
+  it('a community event (timestamptz) leaves at its end instant', () => {
+    const e = event('o9', '2026-11-05T17:00:00+00:00')
+    if (e.kind === 'event') e.event.endsAt = '2026-11-05T19:00:00+00:00'
+    expect(digestGroupOf(e, END - 1)).toBe('coming_up')
+    expect(digestGroupOf(e, END)).toBe('updates')
+  })
+
+  it('nextDigestBoundary: the soonest boundary still ahead (one timer), null when none', () => {
+    const later = venueEvent('l', { starts_at: '2026-11-06T12:00', ends_at: '2026-11-06T14:00', time_zone: 'America/New_York' })
+    expect(nextDigestBoundary([later, row, post('u', 'feed')], END - 60_000)).toBe(END)
+    expect(nextDigestBoundary([later, row], END)).toBe(Date.parse('2026-11-06T19:00:00Z'))
+    expect(nextDigestBoundary([row, post('u', 'feed')], END)).toBeNull()
+  })
+})
+

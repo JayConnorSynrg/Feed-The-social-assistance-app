@@ -3,7 +3,7 @@
 Owner goal: "the full app needs to be able to be used by the use on almost any phone with any size screen."
 Every frame sits inside the approved shell (round A, variant **B**: top bar + ☰ drawer, no bottom tab bar; `../shell/README.md`). Bottom sheets use the approved motion sheet whose handle is a button that cycles half ↔ full (`../map/variant-a.html`). Everything stays one page at `/`; sub-tabs, sheets, dialogs and in-panel views are labelled as such below. No new route, panel or data field: impact figures come from `community_impact_summary()` in open PR #251 (`specs/impact-metrics-contract.md`, branch `feature/feed-p3-impact-v1`), so that PR has to merge before any variant's impact surface can ship.
 
-Open `index.html` to compare the three at 390×844, or `variant-a.html`, `variant-b.html`, `variant-c.html` for every frame (`?frame=<id>` opens one frame full-window). Screenshots: `screens/variant-<v>-<w>x<h>-<audience>-<state>[-<lang>].png`.
+Open `index.html` to compare the three at 390×844, or `variant-a.html`, `variant-b.html`, `variant-c.html` for every frame (`?frame=<id>` opens one frame full-window). Screenshots: `screens/variant-<v>-<w>x<h>-<audience>-<state>[-<lang>].png`. Variant C's two comments frames have no PNG (the capture repeated the feed frame); open them at `variant-c.html?frame=390x844-member-comments` and `?frame=320x568-member-comments`.
 
 ## Rounds
 

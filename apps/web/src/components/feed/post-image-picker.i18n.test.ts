@@ -291,7 +291,7 @@ describe('every sentence the three sources can report is known', () => {
   })
 })
 
-describe('source: the picker and its three callers', () => {
+describe('source: the picker and its two callers (quick update, edit dialog)', () => {
   it('no English copy is left in the field', () => {
     const src = code(read('./post-image-picker.tsx'))
     const fieldSrc = src.slice(src.indexOf('export function PostImagePickerField'))
@@ -299,7 +299,7 @@ describe('source: the picker and its three callers', () => {
   })
 
   it('each caller passes the viewer language and wraps the field in no English mark', () => {
-    for (const rel of ['../panels/feed-panel.tsx', '../panels/post-type-wizard.tsx', './post-edit-dialog.tsx']) {
+    for (const rel of ['../panels/feed-panel.tsx', './post-edit-dialog.tsx']) {
       const src = read(rel)
       const uses = [...src.matchAll(/<PostImagePickerField\b[\s\S]*?\/>/g)].map((m) => m[0])
       expect(uses, rel).toHaveLength(1)

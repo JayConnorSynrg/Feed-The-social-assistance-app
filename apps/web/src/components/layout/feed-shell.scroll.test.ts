@@ -45,8 +45,8 @@ describe('card-scroll class wiring', () => {
 })
 
 describe('navigation menu', () => {
-  it('marks the open panel aria-current="page" and keeps labels at 4.5:1 (stone-800 on white)', () => {
-    expect(shell).toContain("aria-current={isActive ? 'page' : undefined}")
+  it('marks the open panel aria-current="page" (Community: its open section instead) and keeps labels at 4.5:1 (stone-800 on white)', () => {
+    expect(shell).toContain("aria-current={isActive && panel !== 'feed' ? 'page' : undefined}")
     expect(shell).toContain("isActive ? 'bg-lime-100 font-semibold text-[#3d4d1c]' : 'text-stone-800 hover:bg-stone-100'")
     expect(shell).not.toContain("'text-stone-400'")
   })

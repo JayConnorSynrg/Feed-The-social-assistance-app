@@ -64,7 +64,7 @@ describe('post writes go through the RPCs', () => {
     for (const rel of ['components/panels/feed-panel.tsx', 'components/panels/post-type-wizard.tsx', 'components/panels/programs-panel.tsx']) {
       const text = fs.readFileSync(path.join(SRC, rel), 'utf8')
       expect(text, rel).not.toMatch(/sanitizeInput\(/)
-      expect(text, rel).toMatch(/createPost\((supabase|createClient\(\)), \{/)
+      expect(text, rel).toMatch(/createPost\((supabase|createClient\(\)), (\{|quickUpdateInput\()/)
       expect(text, rel).toMatch(/lang: (locale|eventLocale)/)
     }
   })

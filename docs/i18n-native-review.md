@@ -6694,7 +6694,7 @@ and hmn need native-speaker review", or `// TODO: native-speaker review` beside 
 |---|---|---|
 | `lib/i18n.ts` | 19 | yes |
 | `lib/i18n-feed-card.ts` | 88 | yes |
-| `lib/i18n-feed-composer.ts` | 87 | yes |
+| `lib/i18n-feed-composer.ts` | 86 | yes |
 | `lib/i18n-feed-comments.ts` | 40 | yes |
 | `lib/i18n-feed-edit.ts` | 124 | yes |
 | `lib/i18n-resource-categories.ts` | 25 | yes |

@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
+import { Label } from '@/components/ui/label'
 import { useRateLimitedAction } from '@/hooks/use-rate-limited-action'
 import { createClient } from '@/lib/supabase/client'
 import { useRealtimeFeed } from '@/hooks/use-realtime-feed'
@@ -41,8 +42,9 @@ import { formatMessage } from '@/lib/format-message'
 import { relativeAge } from '@/lib/relative-age'
 import { cardT, type ReportReason } from '@/lib/i18n-feed-card'
 import { composerT } from '@/lib/i18n-feed-composer'
-import { failureText } from '@/lib/i18n-feed-edit'
-import { createPost, deleteOwnPost } from '@/lib/post-rpc'
+import { editT, failureText } from '@/lib/i18n-feed-edit'
+import { LIMITS } from '@/components/feed/post-edit-model'
+import { createPost, deleteOwnPost, type CreatePostInput } from '@/lib/post-rpc'
 import { moderatePost, type PostModerationAction } from '@/app/(admin)/moderation/post-moderation-actions'
 import { CommentThread } from '@/components/feed/comment-thread'
 import { FeedPostCard, type EnrichedOptIn } from '@/components/feed/feed-post-card'
@@ -68,6 +70,7 @@ import { feedChromeT } from '@/lib/i18n-feed-chrome'
 import { FeedHeader, FeedListStatus, FeedLoadMore, FeedStatusRegions, feedLocaleSettled, useFeedAnnounceReady, type FeedLoadError, type FeedRankMode, type FilterType } from '@/components/feed/feed-chrome'
 import { InlineComposer } from './post-type-wizard'
 import { groupFeedItems, type DigestGroup } from '@/components/feed/feed-digest'
+import { useDigestClock } from '@/components/feed/use-digest-clock'
 import { ReviewModal } from '@/components/feed/review-modal'
 import { messagesT } from '@/lib/i18n-feed-messages'
 import { optInsT, SIGN_UP_CHANGED_MEANWHILE, SIGN_UP_NOT_DONE } from '@/lib/i18n-feed-optins'
@@ -141,7 +144,8 @@ interface CreatePostCardProps {
     content: string,
     resourceId: string | null,
     maxSeekers: number | null,
-    imageUrl?: string | null
+    imageUrl?: string | null,
+    imageAlt?: string | null
   ) => Promise<string | null>
   /** A post was created by the wizard: show it right away. */
   onCreated: (postId: string) => void
@@ -187,6 +191,29 @@ async function recordSignUpWrite(action: string, write: (requestId: string) => P
   )
 }
 
+/** The quick update's create_post input (a plain 'feed' post; the photo's description rides with
+ *  its photo). Exported for its payload test. */
+export function quickUpdateInput(
+  content: string,
+  resourceId: string | null,
+  maxSeekers: number | null,
+  imageUrl: string | null | undefined,
+  imageAlt: string | null | undefined,
+  locale: Locale,
+): CreatePostInput {
+  return {
+    postType: 'feed',
+    fields: {
+      content: content.trim(),
+      ...(maxSeekers != null ? { max_seekers: maxSeekers } : {}),
+      ...(imageUrl ? { image_url: imageUrl } : {}),
+      ...(imageUrl && imageAlt ? { image_alt: imageAlt } : {}),
+    },
+    resourceId,
+    lang: locale,
+  }
+}
+
 /** The feed composer card (exported for its behaviour tests). */
 export function CreatePostCard({ onPost, onCreated, resourceOptions, onSafetyAlertClick, locale, onAnnounce }: CreatePostCardProps) {
   const supabase = createClient()
@@ -201,6 +228,8 @@ export function CreatePostCard({ onPost, onCreated, resourceOptions, onSafetyAle
     clearImage,
     resetAfterPost,
   } = usePostImagePicker()
+  // The photo's description (alt text): asked for once a photo is attached, sent as image_alt.
+  const [imageAlt, setImageAlt] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [selectedResourceId, setSelectedResourceId] = useState<string>('')
   const [maxSeekersInput, setMaxSeekersInput] = useState<string>('')
@@ -267,6 +296,12 @@ export function CreatePostCard({ onPost, onCreated, resourceOptions, onSafetyAle
     }
   }, [geoNotify, selectedResourceId, geoRadius, supabase, locale])
 
+  // Removing the photo removes its description too.
+  const clearPhoto = () => {
+    clearImage()
+    setImageAlt('')
+  }
+
   const handleSubmit = async () => {
     if (!content.trim()) return
     if (imageUploading) return // wait for the in-flight photo upload to settle
@@ -291,7 +326,7 @@ export function CreatePostCard({ onPost, onCreated, resourceOptions, onSafetyAle
           const shouldNotify = geoNotify && !!resourceId
           const radiusSnapshot = geoRadius
 
-          const newPostId = await onPost(content, resourceId, maxSeekers, imageUrl)
+          const newPostId = await onPost(content, resourceId, maxSeekers, imageUrl, imageUrl ? imageAlt.trim() || null : null)
           const outcome = composerSubmitOutcome(newPostId)
           if (!outcome.reset) {
             // create_post failed (handleCreatePost returns null): keep the member's text and photo
@@ -305,6 +340,7 @@ export function CreatePostCard({ onPost, onCreated, resourceOptions, onSafetyAle
           setContent('')
           setSelectedResourceId('')
           setMaxSeekersInput('')
+          setImageAlt('')
           setGeoNotify(false)
           setSeekerCount(null)
           resetAfterPost()
@@ -373,10 +409,28 @@ export function CreatePostCard({ onPost, onCreated, resourceOptions, onSafetyAle
             imageError={imageError}
             fileInputRef={fileInputRef}
             onFileSelect={handleFileSelect}
-            onClear={clearImage}
+            onClear={clearPhoto}
             compact
             locale={locale}
           />
+          {previewUrl && (
+            <div>
+              <Label htmlFor="composer-image-alt" className="text-xs text-stone-700">{editT(locale, 'fieldImageAlt')}</Label>
+              <Textarea
+                id="composer-image-alt"
+                data-testid="composer-image-alt"
+                dir="auto"
+                rows={2}
+                value={imageAlt}
+                maxLength={LIMITS.imageAltMax}
+                onChange={(e) => setImageAlt(e.target.value)}
+                placeholder={editT(locale, 'placeholderImageAlt')}
+                aria-describedby="composer-image-alt-hint"
+                className="mt-1 min-h-0 bg-white text-sm text-stone-900 placeholder:text-stone-500"
+              />
+              <p id="composer-image-alt-hint" className="mt-1 text-xs text-stone-600">{editT(locale, 'hintImageAlt')}</p>
+            </div>
+          )}
           <div className="flex justify-end">
             <Button
               type="button"
@@ -493,6 +547,7 @@ export function CreatePostCard({ onPost, onCreated, resourceOptions, onSafetyAle
             resourceOptions={resourceOptions}
             onSafetyAlertClick={onSafetyAlertClick}
             locale={locale}
+            onAnnounce={onAnnounce}
           />
         </div>
       </div>
@@ -605,8 +660,6 @@ export function FeedPanel() {
   // Recent mode and clear when the ranked page has no event rows. A change an admin makes
   // from an event card re-reads only that card (hooks/use-feed-event-cards.ts).
   const feedTitleRef = useRef<HTMLHeadingElement>(null)
-  // The digest's clock: an event is Coming up until it ends (read once per visit; pure grouping).
-  const [digestNow] = useState(() => Date.now())
   const focusFeedTitle = useCallback(() => feedTitleRef.current?.focus(), [])
   const {
     eventItems,
@@ -1454,19 +1507,11 @@ export function FeedPanel() {
     content: string,
     resourceId: string | null,
     maxSeekers: number | null,
-    imageUrl?: string | null
+    imageUrl?: string | null,
+    imageAlt?: string | null
   ): Promise<string | null> => {
     if (!user) return null
-    const res = await createPost(supabase, {
-      postType: 'feed',
-      fields: {
-        content: content.trim(),
-        ...(maxSeekers != null ? { max_seekers: maxSeekers } : {}),
-        ...(imageUrl ? { image_url: imageUrl } : {}),
-      },
-      resourceId,
-      lang: locale,
-    })
+    const res = await createPost(supabase, quickUpdateInput(content, resourceId, maxSeekers, imageUrl, imageAlt, locale))
     if (!res.ok) return null
     void hydrateAndInsertPost(res.value)
     return res.value
@@ -2048,6 +2093,10 @@ export function FeedPanel() {
     ? mergeRankedFeedItems(filteredPosts, eventItems)
     : filteredPosts.map((post) => ({ kind: 'post', post }))
 
+  // The digest's clock: an event is Coming up until it ends at the venue (feed-digest.ts); one timer
+  // at the next boundary moves an event that ends while the feed is open, without a remount.
+  const digestNow = useDigestClock(feedItems)
+
   // The composer column holds the composer (members), the guest prompt, the follow error (follows
   // need an account) and the safety strip; with none of them (a logged-out visitor and no alerts)
   // the digest takes the full width.
@@ -2249,9 +2298,22 @@ export function FeedPanel() {
           className="flex-1 @container"
         >
           {/* Variant C — today digest: the composer column, then the grouped list. From a 48rem-wide
-              slot (landscape phones up) the two sit side by side; narrower, they stack. */}
-          <div className={hasComposerColumn ? 'flex flex-col @3xl:grid @3xl:grid-cols-2 @3xl:items-start @3xl:gap-6' : 'flex flex-col'}>
-          <div className="min-w-0">
+              slot (landscape phones up) the two sit side by side; narrower, they stack. The feed's h2
+              (in FeedHeader) comes first in reading order; from 48rem the grid places it at the top of
+              the digest column, beside the composer column, as before. */}
+          <div className={hasComposerColumn ? 'flex flex-col @3xl:grid @3xl:grid-cols-2 @3xl:grid-rows-[auto_1fr] @3xl:items-start @3xl:gap-x-6' : 'flex flex-col'}>
+          <div className="min-w-0 @3xl:col-start-2 @3xl:row-start-1">
+          {/* Header with Filter Tabs */}
+          <FeedHeader
+            activeFilter={activeFilter}
+            onFilterChange={setActiveFilter}
+            rankMode={feedRankMode}
+            onRankModeChange={setFeedRankMode}
+            locale={locale}
+            titleRef={feedTitleRef}
+          />
+          </div>
+          <div className="min-w-0 @3xl:col-start-1 @3xl:row-start-1 @3xl:row-span-2">
           {/* Create Post Card — full users only; guests see account prompt */}
           {isAuthenticated && !isAnonymous && (
             <div data-testid="feed-composer-region">
@@ -2297,16 +2359,7 @@ export function FeedPanel() {
               and FAILS the build if a full `motion.*` component is used, keeping
               the motion surface to the `m.*` primitives below. */}
           </div>
-          <div className="min-w-0">
-          {/* Header with Filter Tabs */}
-          <FeedHeader
-            activeFilter={activeFilter}
-            onFilterChange={setActiveFilter}
-            rankMode={feedRankMode}
-            onRankModeChange={setFeedRankMode}
-            locale={locale}
-            titleRef={feedTitleRef}
-          />
+          <div className="min-w-0 @3xl:col-start-2 @3xl:row-start-2">
           {/* The feed's two polite status regions (mounted before their first text): the list
               (loading / empty) and, separately, what the last event-card change did. */}
           <FeedStatusRegions
