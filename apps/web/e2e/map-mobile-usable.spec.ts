@@ -17,10 +17,16 @@
  *   H1 an IMLS library row (annual hours in weekly_hours) shows "About 29 hours a week", no schedule.
  *   T1 real touch (CDP): pull down at the top of the full sheet's list → the sheet goes to half.
  *   M3 details render hours as a seven-day table with today marked (deep link to a row with hours).
- *   S1 phones: the sheet handle is a >=44px button that cycles peek → half → full → peek.
+ *   S1 phones: the sheet handle is a >=44px button that cycles peek → half → full → peek; its name
+ *      states the current state.
  *   S2 reduced motion: a handle tap lands on the new state with no animation.
  *   I7 no horizontal page overflow; tabs, handle and Back are >=44x44.
  *   P2 the map telemetry rows carry exactly their registered context keys.
+ *   K1 keyboard (320, 390, 1280): behind the choose-a-place gate nothing is focusable (inert); a
+ *      not-found place marks the input aria-invalid, described by an always-mounted status; the count
+ *      line is a status region that survives opening details; Tab into the sheet below full opens it
+ *      to full with the row visible; Enter on a row focuses the details heading; Back returns focus
+ *      to the row. M1 also checks a pin tap focuses the heading and Back focuses the pin.
  *
  * Read-only: every non-GET is aborted except the map's STABLE in-bounds read RPCs, and
  * /api/client-log is answered locally (its bodies are recorded to check the telemetry events).
@@ -264,10 +270,12 @@ for (const vp of VIEWPORTS) {
       await marker.tap()
       await expect(details(page)).toHaveCount(1)
       await expect(page.locator('[data-testid="resource-detail"]')).toHaveCount(1)
+      await expect(details(page).locator('[data-control="detail-heading"]')).toBeFocused()
       const back = page.locator('[data-control="detail-back"]')
       await expectTouchTarget(back)
       await back.tap()
       await expect(page.locator('[data-testid="resource-detail"]')).toHaveCount(0)
+      await expect(marker).toBeFocused()
       const after = await marker.boundingBox()
       expect(Math.abs(after!.x - before!.x)).toBeLessThanOrEqual(1)
       expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(1)
@@ -310,6 +318,75 @@ for (const vp of VIEWPORTS) {
       await expect(page.locator('#map-view-panel')).toBeVisible()
       expect(logs.some((l) => l.event === 'map.location.resolve' && l.context?.outcome === 'place_chosen')).toBe(true)
       await expectNoHorizontalOverflow(page)
+    })
+
+    test('K1 keyboard: inert behind the gate, not-found status, count status, focus into and out of details', async ({ page }) => {
+      test.skip(vp.width === 844, 'K1 runs at 320, 390 and 1280')
+      await guard(page)
+      await page.route(/api\.mapbox\.com\/geocoding\/v5\/mapbox\.places\/nowhere-zz/, (r) =>
+        r.fulfill({ contentType: 'application/json', body: JSON.stringify({ type: 'FeatureCollection', features: [] }) })
+      )
+      await openMap(page)
+      const gate = page.getByTestId('map-place-gate')
+      await expect(gate).toBeVisible()
+      // A1: Tab from the place field cycles without ever landing behind the gate.
+      const input = gate.locator('[data-control="denied-zip"]')
+      await input.focus()
+      for (let i = 0; i < 30; i++) {
+        await page.keyboard.press('Tab')
+        const behind = await page.evaluate(() => {
+          const a = document.activeElement
+          return !!a && !!document.querySelector('#map-view-panel')?.contains(a) && !document.querySelector('[data-testid="map-place-gate"]')!.contains(a)
+        })
+        expect(behind, `Tab ${i + 1} landed behind the gate`).toBe(false)
+      }
+      await expect(page.locator('[data-control="snap-toggle"]')).not.toBeFocused()
+      // A5: the status region is mounted before the message; not found → aria-invalid + described by it.
+      const status = gate.getByTestId('map-place-status')
+      await expect(status).toHaveAttribute('role', 'status')
+      await expect(input).not.toHaveAttribute('aria-invalid', 'true')
+      await input.fill('nowhere-zz')
+      await input.press('Enter')
+      await expect(status).toHaveText(/\S/)
+      await expect(input).toHaveAttribute('aria-invalid', 'true')
+      await expect(input).toHaveAttribute('aria-describedby', 'map-place-status')
+      // Choose a real place with the keyboard.
+      await input.fill('05401')
+      await input.press('Enter')
+      await expect(gate).toHaveCount(0, { timeout: 15_000 })
+      await expect(input).toHaveCount(0)
+      // A4: the count line sits in a polite status region that stays mounted while details cover it.
+      const surface = page.locator(vp.phone ? '[data-testid="map-sheet"]' : '[data-testid="map-side-panel"]')
+      const region = surface.getByTestId('map-count-status')
+      await expect(region).toHaveAttribute('role', 'status')
+      await expect(region.getByTestId('map-sheet-count')).toHaveAttribute('data-order', 'countNearPlace')
+      const regionHandle = await region.elementHandle()
+      const row = surface.locator('[data-control="list-row"]').first()
+      await expect(row).toBeAttached({ timeout: 30_000 })
+      if (vp.phone) {
+        // A3: Tab from the handle (sheet at peek) into the list opens the sheet to full; the row is visible.
+        await expect(surface).toHaveAttribute('data-snap', 'peek')
+        await page.locator('[data-control="sheet-handle"]').focus()
+        await page.keyboard.press('Tab')
+        await expect(row).toBeFocused()
+        await expect(surface).toHaveAttribute('data-snap', 'full')
+        await expect.poll(async () => {
+          const b = (await row.boundingBox())!
+          return b.y >= 0 && b.y + b.height <= vp.height
+        }).toBe(true)
+      } else {
+        await row.focus()
+      }
+      const id = await row.getAttribute('data-resource-id')
+      // A2: Enter opens details and focus lands on their heading; Back returns it to the row.
+      await page.keyboard.press('Enter')
+      await expect(surface.locator('[data-control="detail-heading"]')).toBeFocused()
+      expect(await regionHandle!.evaluate((e) => e.isConnected && e.hasAttribute('hidden'))).toBe(true)
+      await page.keyboard.press('Shift+Tab')
+      await expect(surface.locator('[data-control="detail-back"]')).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(surface.locator(`[data-control="list-row"][data-resource-id="${id}"]`)).toBeFocused()
+      expect(await regionHandle!.evaluate((e) => e.isConnected && !e.hasAttribute('hidden'))).toBe(true)
     })
 
     test('M4 alert / SNAP details open in the sheet or side panel, once; vote and reporter edit work', async ({ page }) => {
@@ -491,9 +568,12 @@ for (const vp of VIEWPORTS) {
         const sheet = page.getByTestId('map-sheet')
         const handle = page.locator('[data-control="sheet-handle"]')
         await expectTouchTarget(handle)
-        for (const s of ['half', 'full', 'peek']) {
+        const stateName = { peek: 'collapsed', half: 'half open', full: 'fully open' } as const
+        await expect(handle).toHaveAccessibleName('Resize the resource panel (collapsed)')
+        for (const s of ['half', 'full', 'peek'] as const) {
           await handle.tap()
           await expect(sheet).toHaveAttribute('data-snap', s)
+          await expect(handle).toHaveAccessibleName(`Resize the resource panel (${stateName[s]})`)
         }
         await handle.focus()
         await page.keyboard.press('Enter')

@@ -24,4 +24,13 @@ describe('mapMemberMessages', () => {
       expect(mapMemberT(locale, 'filterCategories'), locale).not.toBe(mapMemberMessages.en.filterCategories)
     }
   })
+  it('the sheet handle names its current state in every locale', () => {
+    for (const locale of LOCALES) {
+      const m = mapMemberMessages[locale]
+      expect(m.sheetHandle, locale).toContain('{state}')
+      const states = [m.sheetPeek, m.sheetHalf, m.sheetFull].map((x) => x.trim())
+      expect(new Set(states).size, locale).toBe(3)
+      expect(states.every(Boolean), locale).toBe(true)
+    }
+  })
 })

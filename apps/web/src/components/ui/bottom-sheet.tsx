@@ -16,10 +16,10 @@ import { nextSnap, settleSnap, shouldHandOff, snapHeights, type SheetSnap } from
 
 interface BottomSheetProps {
   snap: SheetSnap
-  onSnapChange: (snap: SheetSnap, via: 'drag' | 'handle') => void
+  onSnapChange: (snap: SheetSnap, via: 'drag' | 'handle' | 'focus') => void
   /** Accessible name of the sheet region. */
   label: string
-  /** Accessible name of the handle button. */
+  /** Accessible name of the handle button; it names the current state. */
   handleLabel: string
   /** Always-visible header (shown at peek). */
   header?: ReactNode
@@ -47,12 +47,26 @@ export function BottomSheet({ snap, onSnapChange, label, handleLabel, header, ch
     return () => ro.disconnect()
   }, [])
 
+  // Keyboard focus that entered below full: revealed once the sheet has opened to full. The browser's
+  // own focus scroll ran while the row was still under the screen edge and may have moved an
+  // ancestor scroller, so the row is brought back into view after the move settles.
+  const revealOnSettle = useRef<HTMLElement | null>(null)
+  const reveal = () => {
+    const el = revealOnSettle.current
+    revealOnSettle.current = null
+    if (el && el === document.activeElement) el.scrollIntoView({ block: 'nearest' })
+  }
+
   // Follow the controlled state (and a resize) to its offset.
   useEffect(() => {
     if (!height) return
     const target = offset(snap)
-    if (reduce) y.set(target)
-    else animate(y, target, { type: 'spring', stiffness: 400, damping: 40 })
+    if (reduce) {
+      y.set(target)
+      requestAnimationFrame(reveal)
+    } else {
+      void animate(y, target, { type: 'spring', stiffness: 400, damping: 40 }).then(reveal)
+    }
   }, [snap, height, offset, reduce, y])
 
   // One drag routine for the handle (pointer) and the list hand-off (touch).
@@ -129,7 +143,14 @@ export function BottomSheet({ snap, onSnapChange, label, handleLabel, header, ch
           if (suppressClick.current) { suppressClick.current = false; return }
           onSnapChange(nextSnap(snap), 'handle')
         }}
-        onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); begin(e.clientY) }}
+        // A drag's own click is swallowed; a touch drag may never produce one, so the next press
+        // (pointer or key) starts fresh and its click cycles the state.
+        onKeyDown={() => { suppressClick.current = false }}
+        onPointerDown={(e) => {
+          suppressClick.current = false
+          e.currentTarget.setPointerCapture(e.pointerId)
+          begin(e.clientY)
+        }}
         onPointerMove={(e) => { if (drag.current && Math.abs(e.clientY - drag.current.startY) > 4) move(e.clientY) }}
         onPointerUp={(e) => {
           // A press that never moved is a tap: the click handler cycles the state.
@@ -139,7 +160,7 @@ export function BottomSheet({ snap, onSnapChange, label, handleLabel, header, ch
         }}
         onPointerCancel={end}
       >
-        <span aria-hidden className="h-1.5 w-10 rounded-full bg-stone-400" />
+        <span aria-hidden className="h-1.5 w-10 rounded-full bg-stone-500" />
       </button>
       {header}
       <div
@@ -148,6 +169,14 @@ export function BottomSheet({ snap, onSnapChange, label, handleLabel, header, ch
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3"
         // The part of the sheet below the screen at peek/half is padding, so the end of the list or
         // details can still scroll into the visible part without expanding the sheet.
+        // Keyboard focus entering the list or details below full opens the sheet to full, so the
+        // focused control is never under the screen edge (WCAG 2.4.11).
+        onFocus={(e) => {
+          if (snap !== 'full' && e.target.matches(':focus-visible')) {
+            revealOnSettle.current = e.target
+            onSnapChange('full', 'focus')
+          }
+        }}
         style={{ touchAction: 'pan-y', paddingBottom: `calc(max(1rem, env(safe-area-inset-bottom)) + ${height ? offset(snap) : 0}px)` }}
       >
         {children}

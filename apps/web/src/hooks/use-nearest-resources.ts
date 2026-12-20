@@ -4,8 +4,8 @@
 // Owner: Jelal Connor / SYNRG SCALING, LLC
 //
 // The Resource Map's List view: resources nearest first from the viewer's location or chosen place,
-// through the existing resources_in_bounds RPC (lib/nearest-resources.ts explains why the halving
-// box gives the exact order without a DB change).
+// through the existing resources_in_bounds RPC (lib/nearest-resources.ts explains why the
+// quadrant split gives the exact order without a DB change).
 
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
@@ -53,7 +53,8 @@ export function useNearestResources(origin: Origin | null, enabled = true) {
 
   const settled = result && result.key === key ? result : null
   return {
-    rows: settled?.rows ?? result?.rows ?? [],
+    // Only the current place's rows: while a new place loads the old place's rows stay hidden.
+    rows: settled?.rows ?? [],
     loading: key !== null && !settled,
     error: settled?.error ?? null,
     retry: () => setAttempt((n) => n + 1) }

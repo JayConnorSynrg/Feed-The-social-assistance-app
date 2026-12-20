@@ -96,6 +96,7 @@ function accuracyBucket(accuracy: number | null | undefined): 'lt100m' | 'lt1km'
 // sheet (list, details); at md and up (landscape phones, tablets, desktop) the sheet is a start-side
 // panel. The List view is the nearest-first list on its own at every width.
 const PHONE_QUERY = '(max-width: 767.98px)'
+const SHEET_STATE_KEY = { peek: 'sheetPeek', half: 'sheetHalf', full: 'sheetFull' } as const satisfies Record<SheetSnap, string>
 
 function useIsPhone(): boolean {
   const [isPhone, setIsPhone] = useState(
@@ -315,6 +316,17 @@ export function ResourceDetail({ resource, onClose, onGetDirections, onGetHelp, 
   const categoryColor = getCategoryTailwind(resource.category)
   const categoryLabel = resourceCategoryLabel(resource.category, locale)
   const place = [resource.city, resource.state].filter(Boolean).join(', ')
+  // Opening details (row or pin) moves focus to their heading, at the top of its scroll area; Back
+  // returns it to the opener (closeDetails).
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    const h = headingRef.current
+    if (!h) return
+    for (let el = h.parentElement; el; el = el.parentElement) {
+      if (getComputedStyle(el).overflowY === 'auto') { el.scrollTop = 0; break }
+    }
+    h.focus({ preventScroll: true })
+  }, [resource.id])
 
   return (
     <div className="flex flex-col gap-3" data-testid="resource-detail">
@@ -329,7 +341,7 @@ export function ResourceDetail({ resource, onClose, onGetDirections, onGetHelp, 
           <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
         </button>
         <div className="min-w-0 pt-2">
-          <h2 className="font-semibold text-stone-900 break-words">
+          <h2 ref={headingRef} tabIndex={-1} data-control="detail-heading" className="font-semibold text-stone-900 break-words focus:outline-none">
             {resource.name}
             {resource.is_verified && <CheckCircle className="inline w-4 h-4 ms-1 text-primary" />}
           </h2>
@@ -997,7 +1009,7 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
     [viewMode, changeViewMode]
   )
 
-  const changeSheet = useCallback((to: SheetSnap, via: 'drag' | 'handle') => {
+  const changeSheet = useCallback((to: SheetSnap, via: 'drag' | 'handle' | 'focus') => {
     setSheetSnap(to)
     logEvent('map.sheet.change', { to, via, width_bucket: widthBucket(window.innerWidth) })
   }, [])
@@ -1157,6 +1169,8 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
           value={placeQuery}
           onChange={(e) => { setPlaceQuery(e.target.value); setPlaceStatus('idle') }}
           placeholder={t('placeLabel')}
+          aria-invalid={placeStatus === 'not_found' || undefined}
+          aria-describedby={placeStatus === 'not_found' ? 'map-place-status' : undefined}
           autoComplete="postal-code"
           className="h-11 min-w-0 flex-1 text-stone-900 placeholder:text-stone-500"
         />
@@ -1164,7 +1178,10 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
           {placeStatus === 'busy' ? <Loader2 className="w-4 h-4 animate-spin" /> : t('go')}
         </Button>
       </div>
-      {placeStatus === 'not_found' && <p role="status" className="text-sm text-red-800">{t('placeNotFound')}</p>}
+      {/* Always mounted, so the message is announced when it appears. */}
+      <p id="map-place-status" role="status" data-testid="map-place-status" className="text-sm text-red-800 empty:sr-only">
+        {placeStatus === 'not_found' ? t('placeNotFound') : null}
+      </p>
       <button type="button" data-control="denied-retry" onClick={useMyLocation} className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-[#4a5d23] underline">
         <LocateFixed className="w-4 h-4" />
         {t('useMyLocation')}
@@ -1218,10 +1235,16 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
     </div>
   )
 
-  const countLine = needsPlace ? null : (
-    <p className="px-4 pb-2 text-sm font-medium text-stone-800" data-testid="map-sheet-count" data-order={listOrder}>
-      {t(listOrder).replace('{n}', String(listRows.length)).replace('{place}', chosenPlace?.name ?? '')}
-    </p>
+  // A polite status region that stays mounted while details cover it (hidden), so a changed count
+  // or place is announced once and a re-render or Back is not.
+  const countLine = (hide: boolean) => (
+    <div role="status" data-testid="map-count-status" hidden={hide || needsPlace}>
+      {needsPlace ? null : (
+        <p className="px-4 pb-2 text-sm font-medium text-stone-800" data-testid="map-sheet-count" data-order={listOrder}>
+          {t(listOrder).replace('{n}', String(listRows.length)).replace('{place}', chosenPlace?.name ?? '')}
+        </p>
+      )}
+    </div>
   )
 
   return (
@@ -1309,7 +1332,7 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
         hidden={viewMode !== 'list'}
         className="min-h-0 flex-1 overflow-y-auto"
       >
-        {viewMode === 'list' && (selectedResource ? <div className="p-1">{detailContent}</div> : <>{countLine}{listBody}</>)}
+        {viewMode === 'list' && <>{countLine(!!selectedResource)}{selectedResource ? <div className="p-1">{detailContent}</div> : listBody}</>}
       </div>
 
       {/* Map view: the map fills the slot; phones get the bottom sheet, md+ a start-side panel. */}
@@ -1317,10 +1340,13 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
         {!isPhone && viewMode === 'map' && !needsPlace && (
           <aside aria-label={t('sheetLabel')} data-testid="map-side-panel" className="w-72 lg:w-80 shrink-0 overflow-y-auto rounded-xl bg-[#faf9f6] p-2">
             {markerSlot}
-            {markerDetailKey ? null : selectedResource ? detailContent : <>{countLine}{listBody}</>}
+            {countLine(!!(markerDetailKey || selectedResource))}
+            {markerDetailKey ? null : selectedResource ? detailContent : listBody}
           </aside>
         )}
         <div id="map-view-panel" role="tabpanel" aria-labelledby="map-tab-map" className="relative flex-1 min-w-0 rounded-xl overflow-clip">
+          {/* While the choose-a-place gate covers the map, nothing behind it is focusable or exposed. */}
+          <div className="contents" inert={needsPlace} data-testid="map-behind-gate">
           <MarkerDetailHostContext.Provider value={markerDetailHost}>
           <MapView
             ref={mapViewRef}
@@ -1411,22 +1437,6 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
             )}
           </MapView>
           </MarkerDetailHostContext.Provider>
-          {needsPlace && (
-            <div data-testid="map-place-gate" className="absolute inset-0 z-40 overflow-y-auto bg-[#faf9f6] p-4">
-              <div className="mx-auto w-full max-w-sm space-y-3 pt-4">
-                {authLoading ? (
-                  <Loader2 className="mx-auto w-6 h-6 animate-spin text-stone-600" aria-label={t('loading')} />
-                ) : (
-                  <>
-                    {placeEntry}
-                    <Button variant="outline" className="w-full min-h-11" data-control="browse-map" onClick={() => setBrowseMap(true)}>
-                      {t('browseMap')}
-                    </Button>
-                  </>
-                )}
-              </div>
-            </div>
-          )}
           {/* Deep-link miss: always mounted so the line is announced politely when it appears. */}
           <p
             role="status"
@@ -1474,13 +1484,30 @@ export function MapPanel({ onNavigateToChat }: MapPanelProps) {
             {/* VolunteerResourceFAB kept for providers — controlled via volunteerFabOpen */}
             <VolunteerResourceFAB externalOpen={volunteerFabOpen} onExternalOpenChange={setVolunteerFabOpen} />
           </div>
+          </div>
+          {needsPlace && (
+            <div data-testid="map-place-gate" className="absolute inset-0 z-40 overflow-y-auto bg-[#faf9f6] p-4">
+              <div className="mx-auto w-full max-w-sm space-y-3 pt-4">
+                {authLoading ? (
+                  <Loader2 className="mx-auto w-6 h-6 animate-spin text-stone-600" aria-label={t('loading')} />
+                ) : (
+                  <>
+                    {placeEntry}
+                    <Button variant="outline" className="w-full min-h-11" data-control="browse-map" onClick={() => setBrowseMap(true)}>
+                      {t('browseMap')}
+                    </Button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
           {isPhone && !needsPlace && (
             <BottomSheet
               snap={sheetSnap}
               onSnapChange={changeSheet}
               label={t('sheetLabel')}
-              handleLabel={t('sheetHandle')}
-              header={selectedResource || markerDetailKey ? null : countLine}
+              handleLabel={t('sheetHandle').replace('{state}', t(SHEET_STATE_KEY[sheetSnap]))}
+              header={countLine(!!(selectedResource || markerDetailKey))}
             >
               {markerSlot}
               {markerDetailKey ? null : selectedResource ? detailContent : listBody}
